@@ -1,0 +1,892 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Reflection;
+using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
+using System.Text;
+using System.Windows.Forms;
+
+namespace LeonardoEngineerStudio
+{
+    public static class Program
+    {
+        [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+        private static extern bool SetDllDirectory(string lpPathName);
+
+        [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+        private static extern IntPtr LoadLibrary(string lpFileName);
+
+        private static string _runtimeDir;
+
+        [STAThread]
+        public static int Main(string[] args)
+        {
+            if (args != null && args.Length > 0 && string.Equals(args[0], "--selftest", StringComparison.OrdinalIgnoreCase))
+            {
+                return RunSelfTest();
+            }
+
+            BootstrapWebView2Runtime();
+            Application.EnableVisualStyles();
+            Application.SetCompatibleTextRenderingDefault(false);
+            RunGui();
+            return 0;
+        }
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private static void RunGui()
+        {
+            string logPath = Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                "LeonardoEngineerStudio",
+                "last_error.txt");
+            try
+            {
+                if (File.Exists(logPath)) File.Delete(logPath);
+            }
+            catch { }
+
+            AppDomain.CurrentDomain.UnhandledException += delegate(object s, UnhandledExceptionEventArgs e)
+            {
+                try { File.WriteAllText(logPath, e.ExceptionObject.ToString()); } catch { }
+            };
+            Application.ThreadException += delegate(object s, System.Threading.ThreadExceptionEventArgs e)
+            {
+                try { File.WriteAllText(logPath, e.Exception.ToString()); } catch { }
+            };
+
+            try
+            {
+                Application.Run(new MainForm());
+            }
+            catch (Exception ex)
+            {
+                try { File.WriteAllText(logPath, ex.ToString()); } catch { }
+                throw;
+            }
+        }
+
+        private static void BootstrapWebView2Runtime()
+        {
+            _runtimeDir = Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                "LeonardoEngineerStudio",
+                "runtime");
+            Directory.CreateDirectory(_runtimeDir);
+
+            ExtractResourceToFile("Microsoft.Web.WebView2.Core.dll", Path.Combine(_runtimeDir, "Microsoft.Web.WebView2.Core.dll"));
+            ExtractResourceToFile("Microsoft.Web.WebView2.WinForms.dll", Path.Combine(_runtimeDir, "Microsoft.Web.WebView2.WinForms.dll"));
+            ExtractResourceToFile("WebView2Loader.dll", Path.Combine(_runtimeDir, "WebView2Loader.dll"));
+
+            SetDllDirectory(_runtimeDir);
+            LoadLibrary(Path.Combine(_runtimeDir, "WebView2Loader.dll"));
+
+            AppDomain.CurrentDomain.AssemblyResolve += delegate(object sender, ResolveEventArgs args)
+            {
+                string simpleName = new AssemblyName(args.Name).Name + ".dll";
+                string candidate = Path.Combine(_runtimeDir, simpleName);
+                if (File.Exists(candidate))
+                {
+                    return Assembly.LoadFrom(candidate);
+                }
+                return null;
+            };
+        }
+
+        private static void ExtractResourceToFile(string endsWithName, string destPath)
+        {
+            Assembly asm = Assembly.GetExecutingAssembly();
+            string[] names = asm.GetManifestResourceNames();
+            for (int i = 0; i < names.Length; i++)
+            {
+                if (names[i].EndsWith(endsWithName, StringComparison.OrdinalIgnoreCase))
+                {
+                    using (Stream s = asm.GetManifestResourceStream(names[i]))
+                    {
+                        if (File.Exists(destPath) && new FileInfo(destPath).Length == s.Length)
+                        {
+                            return;
+                        }
+                        using (FileStream fs = new FileStream(destPath, FileMode.Create, FileAccess.Write))
+                        {
+                            s.CopyTo(fs);
+                        }
+                    }
+                    return;
+                }
+            }
+        }
+
+        private static int RunSelfTest()
+        {
+            string tempDir = Path.Combine(Path.GetTempPath(), "LES_selftest_" + Guid.NewGuid().ToString("N").Substring(0, 8));
+            Directory.CreateDirectory(tempDir);
+            try
+            {
+                Console.WriteLine("=== Leonardo Engineer Studio Self-Test ===");
+
+                // 1. Detect converter
+                ConverterInfo conv = CadConverter.DetectConverter("auto", "");
+                Console.WriteLine("[1] Converter detected: " + conv.DisplayName + " (" + conv.ExecutablePath + ")");
+                if (conv.Kind == "none")
+                {
+                    Console.WriteLine("FAIL: No DWG converter detected.");
+                    return 1;
+                }
+
+                // 2. Build a minimal AC1009 DXF + enrich with real AutoCAD 2021 MTEXT via accoreconsole
+                string seedDxf = Path.Combine(tempDir, "seed.dxf");
+                File.WriteAllText(seedDxf, BuildSampleDxf(), new UTF8Encoding(false));
+                Console.WriteLine("[2] Seed DXF created: " + seedDxf);
+
+                // 3. Create genuine AutoCAD 2021 DWG (with TEXT + MTEXT + LAYER + STYLE) via accoreconsole
+                string testDwg = Path.Combine(tempDir, "sample.dwg");
+                bool dwgOk = CreateSampleDwgWithAcCore(seedDxf, testDwg, conv.ExecutablePath);
+                if (!dwgOk || !File.Exists(testDwg) || new FileInfo(testDwg).Length == 0)
+                {
+                    Console.WriteLine("FAIL: Seed DXF -> DWG failed.");
+                    return 2;
+                }
+                Console.WriteLine("[3] AutoCAD 2021 sample.dwg created PASS (" + new FileInfo(testDwg).Length + " bytes)");
+
+                string roundtripDxf = Path.Combine(tempDir, "roundtrip.dxf");
+                bool dxfOk = CadConverter.ConvertDwgToDxf(testDwg, roundtripDxf, conv, delegate(string m) { Console.WriteLine("    " + m); });
+                if (!dxfOk || !File.Exists(roundtripDxf) || new FileInfo(roundtripDxf).Length == 0)
+                {
+                    Console.WriteLine("FAIL: DWG -> DXF failed.");
+                    return 3;
+                }
+                Console.WriteLine("[4] DWG -> DXF PASS (" + new FileInfo(roundtripDxf).Length + " bytes)");
+
+                // 4. Scan + Exclude + Guardrail Token Protection + Global Deduplication across 2 files
+                StudioSettings settings = new StudioSettings();
+                settings.ExcludeLayers.Add("GRID");
+                settings.ExcludeRegexEnabled = true;
+                settings.FixUnicodeFont = true;
+                settings.AutoScaleWidth = true;
+
+                DxfScanResult scan1 = DxfEngine.ScanDxf(roundtripDxf, "F001", settings);
+                DxfScanResult scan2 = DxfEngine.ScanDxf(roundtripDxf, "F002", settings);
+                Console.WriteLine("[5] Scanned F001 occurrences: " + scan1.Occurrences.Count + ", Discovered layers: " + string.Join(", ", scan1.DiscoveredLayers.ToArray()));
+
+                bool sawGridInExtracted = false;
+                bool sawProtectedCode = false;
+                bool sawMtextBreak = false;
+                for (int i = 0; i < scan1.Occurrences.Count; i++)
+                {
+                    ExtractedOccurrence o = scan1.Occurrences[i];
+                    if (string.Equals(o.Layer, "GRID", StringComparison.OrdinalIgnoreCase)) sawGridInExtracted = true;
+                    if (o.ProtectedText.Contains("[[KEEP_")) sawProtectedCode = true;
+                    if (o.ProtectedText.Contains("[[BR]]")) sawMtextBreak = true;
+                    Console.WriteLine(string.Format("    - [{0}|{1}] {2} => {3}", o.EntityType, o.Layer, o.RawText, o.ProtectedText));
+                }
+
+                if (sawGridInExtracted)
+                {
+                    Console.WriteLine("FAIL: Excluded layer GRID was not filtered.");
+                    return 4;
+                }
+                if (!sawProtectedCode || !sawMtextBreak)
+                {
+                    Console.WriteLine("FAIL: Expected [[KEEP_xx]] and [[BR]] protection tokens.");
+                    return 5;
+                }
+
+                // Deduplicate across F001 + F002
+                Dictionary<string, string> uniqueTranslations = new Dictionary<string, string>(StringComparer.Ordinal);
+                List<ExtractedOccurrence> allOcc = new List<ExtractedOccurrence>();
+                allOcc.AddRange(scan1.Occurrences);
+                allOcc.AddRange(scan2.Occurrences);
+                for (int i = 0; i < allOcc.Count; i++)
+                {
+                    if (!uniqueTranslations.ContainsKey(allOcc[i].ProtectedText))
+                    {
+                        uniqueTranslations[allOcc[i].ProtectedText] = "[VI] " + allOcc[i].ProtectedText + " (Dầm bê tông cốt thép)";
+                    }
+                }
+                Console.WriteLine(string.Format("[6] Global Deduplication PASS: {0} occurrences -> {1} unique strings.", allOcc.Count, uniqueTranslations.Count));
+
+                // 5. Patch in Replace mode and Bilingual Layer mode + convert BOTH back to DWG via AutoCAD 2021
+                Dictionary<int, string> patchMap = new Dictionary<int, string>();
+                for (int i = 0; i < scan1.Occurrences.Count; i++)
+                {
+                    ExtractedOccurrence occ = scan1.Occurrences[i];
+                    string trProt = uniqueTranslations[occ.ProtectedText];
+                    string restored;
+                    string warn;
+                    bool okRestore = TextProtector.ValidateAndRestore(trProt, occ.TokenMap, out restored, out warn);
+                    if (!okRestore)
+                    {
+                        Console.WriteLine("FAIL: Token restore warning: " + warn);
+                        return 6;
+                    }
+                    patchMap[occ.EntityIndex] = restored;
+                }
+
+                // 5a Replace mode
+                settings.OutputMode = "replace";
+                string patchedReplaceDxf = Path.Combine(tempDir, "patched_replace.dxf");
+                DxfEngine.PatchDxf(roundtripDxf, patchedReplaceDxf, patchMap, settings);
+                string outReplaceDwg = Path.Combine(tempDir, "out_replace.dwg");
+                if (!CadConverter.ConvertDxfToDwg(patchedReplaceDxf, outReplaceDwg, conv, delegate(string m) { Console.WriteLine("    " + m); }))
+                {
+                    Console.WriteLine("FAIL: Replace patched DXF -> DWG failed.");
+                    return 7;
+                }
+                Console.WriteLine("[7] Replace mode DXF -> DWG PASS (" + new FileInfo(outReplaceDwg).Length + " bytes)");
+
+                // 5b Bilingual Separate Layer mode
+                settings.OutputMode = "bilingual_layer";
+                string patchedBiDxf = Path.Combine(tempDir, "patched_bilingual.dxf");
+                DxfEngine.PatchDxf(roundtripDxf, patchedBiDxf, patchMap, settings);
+                string outBiDwg = Path.Combine(tempDir, "out_bilingual.dwg");
+                if (!CadConverter.ConvertDxfToDwg(patchedBiDxf, outBiDwg, conv, delegate(string m) { Console.WriteLine("    " + m); }))
+                {
+                    Console.WriteLine("FAIL: Bilingual patched DXF -> DWG failed.");
+                    return 8;
+                }
+                Console.WriteLine("[8] Bilingual Layer (LES_TRANSLATION) DXF -> DWG PASS (" + new FileInfo(outBiDwg).Length + " bytes)");
+
+                // Verify LES_TRANSLATION survived AutoCAD round-trip
+                string verifyBiDxf = Path.Combine(tempDir, "verify_bilingual.dxf");
+                CadConverter.ConvertDwgToDxf(outBiDwg, verifyBiDxf, conv, null);
+                string verifyContent = File.ReadAllText(verifyBiDxf, Encoding.UTF8);
+                if (!verifyContent.Contains("LES_TRANSLATION") || !verifyContent.Contains("Dầm bê tông"))
+                {
+                    Console.WriteLine("FAIL: LES_TRANSLATION layer or Vietnamese UTF-8 text missing after AutoCAD round-trip.");
+                    return 9;
+                }
+                Console.WriteLine("[9] Verified LES_TRANSLATION layer & Vietnamese UTF-8 survived AutoCAD 2021 DWG round-trip!");
+
+                // 10. Regression test: JavaScriptSerializer ArrayList deserialization for ExcludeLayers
+                System.Web.Script.Serialization.JavaScriptSerializer jss = new System.Web.Script.Serialization.JavaScriptSerializer();
+                Dictionary<string, object> rawSettings = jss.Deserialize<Dictionary<string, object>>("{\"ExcludeLayers\":[\"GRID\",\"DIM\"]}");
+                List<string> parsedEx = MainForm.ParseExcludeLayers(rawSettings["ExcludeLayers"]);
+                if (parsedEx == null || parsedEx.Count != 2 || parsedEx[0] != "GRID" || parsedEx[1] != "DIM")
+                {
+                    Console.WriteLine("FAIL: ExcludeLayers deserialization regression failed.");
+                    return 10;
+                }
+                Console.WriteLine("[10] ExcludeLayers ArrayList deserialization PASS (" + string.Join(", ", parsedEx.ToArray()) + ")");
+
+                // 11. Regression test: 1 file = 1 single batch even when > 60 items
+                CadFileJob fj1 = new CadFileJob { Id = "F001", FileName = "A101.dwg", Status = "scanned" };
+                CadFileJob fj2 = new CadFileJob { Id = "F002", FileName = "A102.dwg", Status = "scanned" };
+                List<CadFileJob> fjobs = new List<CadFileJob> { fj1, fj2 };
+                List<ExtractedOccurrence> foccs = new List<ExtractedOccurrence>();
+                Dictionary<string, UniqueTranslationItem> funiq = new Dictionary<string, UniqueTranslationItem>(StringComparer.OrdinalIgnoreCase);
+
+                for (int n = 1; n <= 75; n++)
+                {
+                    string uid = "T" + n.ToString("D4");
+                    UniqueTranslationItem u = new UniqueTranslationItem { Id = uid, SourceProtected = "Line " + n, Status = "pending" };
+                    funiq[uid] = u;
+                    foccs.Add(new ExtractedOccurrence { FileId = "F001", UniqueItemId = uid });
+                }
+                // F002 shares T0001..T0010 (deduplicated) + has 5 unique strings of its own
+                for (int n = 1; n <= 10; n++)
+                {
+                    foccs.Add(new ExtractedOccurrence { FileId = "F002", UniqueItemId = "T" + n.ToString("D4") });
+                }
+                for (int n = 76; n <= 80; n++)
+                {
+                    string uid = "T" + n.ToString("D4");
+                    UniqueTranslationItem u = new UniqueTranslationItem { Id = uid, SourceProtected = "Line " + n, Status = "pending" };
+                    funiq[uid] = u;
+                    foccs.Add(new ExtractedOccurrence { FileId = "F002", UniqueItemId = uid });
+                }
+
+                List<FileBatch> batches = MainForm.BuildFileBatches(fjobs, foccs, funiq);
+                if (batches.Count != 2 || batches[0].Items.Count != 75 || batches[1].Items.Count != 5)
+                {
+                    Console.WriteLine("FAIL: Expected 2 file batches (75 and 5 items), got " + batches.Count);
+                    return 11;
+                }
+                Console.WriteLine(string.Format("[11] 1-File-1-Batch PASS: {0} ({1} items), {2} ({3} items).",
+                    batches[0].FileName, batches[0].Items.Count, batches[1].FileName, batches[1].Items.Count));
+
+                // 12. Real-world font XDATA (SimSun / .VnArial), shape skip (ltypeshp), inline \f rewrite, and CJK punctuation
+                string fontTestDxf = BuildUnicodeFontTestDxfFromRoundtrip(roundtripDxf, tempDir);
+                StudioSettings fontSettings = new StudioSettings();
+                fontSettings.FixUnicodeFont = true;
+                fontSettings.TargetLang = "Vietnamese";
+                fontSettings.OutputMode = "replace";
+
+                DxfScanResult fontScan = DxfEngine.ScanDxf(fontTestDxf, "F_FONT", fontSettings);
+                Dictionary<int, string> fontPatchMap = new Dictionary<int, string>();
+                for (int i = 0; i < fontScan.Occurrences.Count; i++)
+                {
+                    ExtractedOccurrence occ = fontScan.Occurrences[i];
+                    if (occ.EntityType == "MTEXT")
+                    {
+                        string tr = occ.ProtectedText
+                            .Replace("General Structural Note", "1、CÔNG SUẤT LẮP ĐẶT")
+                            .Replace("Use", "TỶ LỆ 1:1000；Áp dụng");
+                        string restored;
+                        string warn;
+                        TextProtector.ValidateAndRestore(tr, occ.TokenMap, out restored, out warn);
+                        fontPatchMap[occ.EntityIndex] = restored;
+                    }
+                }
+
+                string fontPatchedDxf = Path.Combine(tempDir, "font_patched.dxf");
+                DxfEngine.PatchDxf(fontTestDxf, fontPatchedDxf, fontPatchMap, fontSettings);
+
+                string fontOutDwg = Path.Combine(tempDir, "font_out.dwg");
+                if (!CadConverter.ConvertDxfToDwg(fontPatchedDxf, fontOutDwg, conv, delegate(string m) { Console.WriteLine("    " + m); }))
+                {
+                    Console.WriteLine("FAIL: Font-normalized DXF -> DWG failed in AutoCAD 2021.");
+                    return 12;
+                }
+
+                string fontVerifyDxf = Path.Combine(tempDir, "font_verify.dxf");
+                if (!CadConverter.ConvertDwgToDxf(fontOutDwg, fontVerifyDxf, conv, null))
+                {
+                    Console.WriteLine("FAIL: Font-normalized DWG -> DXF verify failed.");
+                    return 13;
+                }
+
+                string fv = File.ReadAllText(fontVerifyDxf, Encoding.UTF8);
+                if (fv.Contains("SimSun") || fv.Contains(".VnArial") || fv.Contains("34306"))
+                {
+                    Console.WriteLine("FAIL: Legacy SimSun/.VnArial/GB2312 charset remained in STYLE or MTEXT.");
+                    return 14;
+                }
+                if (!fv.Contains("ltypeshp"))
+                {
+                    Console.WriteLine("FAIL: Shape STYLE entry (ltypeshp) was mistakenly overwritten.");
+                    return 15;
+                }
+                if (!fv.Contains("arial.ttf") || !fv.Contains("\\fArial|b1|i0|c0|p34;") || !fv.Contains("1. CÔNG SUẤT LẮP ĐẶT") || !fv.Contains("; Áp dụng"))
+                {
+                    Console.WriteLine("FAIL: Expected Arial Unicode normalization and CJK punctuation cleanup not found.");
+                    return 16;
+                }
+                Console.WriteLine("[12] STYLE XDATA (.VnArial/SimSun -> Arial), shape skip (ltypeshp), inline \\f rewrite & CJK punctuation PASS!");
+
+                // 13. Direct Native DWG Patching via AutoLISP (handent + entmod/entmake) — Replace & Bilingual Layer
+                string directSrcDwg = Path.Combine(tempDir, "direct_src.dwg");
+                if (!CadConverter.ConvertDxfToDwg(fontTestDxf, directSrcDwg, conv, null))
+                {
+                    Console.WriteLine("FAIL: Could not create direct_src.dwg.");
+                    return 17;
+                }
+                string directScanDxf = Path.Combine(tempDir, "direct_scan.dxf");
+                CadConverter.ConvertDwgToDxf(directSrcDwg, directScanDxf, conv, null);
+                DxfScanResult directScan = DxfEngine.ScanDxf(directScanDxf, "F_DIRECT", fontSettings);
+
+                string longVn = "1、CÔNG SUẤT LẮP ĐẶT CỦA DỰ ÁN ĐIỆN GIÓ LÀ 30MW，DỰ ÁN LẮP ĐẶT 5 TỔ MÁY PHÁT ĐIỆN GIÓ；CÔNG SUẤT MỖI TỔ MÁY LÀ 6000KW. DỰ ÁN GỒM XÂY DỰNG MỚI MỘT TRẠM BIẾN ÁP 110KV VÀ HỆ THỐNG ĐƯỜNG DÂY TRUYỀN TẢI ĐIỆN NỘI BỘ KÈM ĐƯỜNG BẢO TRÌ.";
+                List<DirectDwgPatchItem> directItems = new List<DirectDwgPatchItem>();
+                for (int i = 0; i < directScan.Occurrences.Count; i++)
+                {
+                    ExtractedOccurrence occ = directScan.Occurrences[i];
+                    if (string.IsNullOrEmpty(occ.EntityHandle)) continue;
+                    DirectDwgPatchItem dp = new DirectDwgPatchItem();
+                    dp.Handle = occ.EntityHandle;
+                    dp.EntityType = occ.EntityType;
+                    dp.Section = occ.Section;
+                    dp.OriginalText = occ.RawText;
+                    dp.TranslatedText = (occ.EntityType == "MTEXT")
+                        ? "{\\fSimSun|b1|i0|c134|p2;" + longVn + "}"
+                        : "Dầm bê tông cốt thép C30";
+                    directItems.Add(dp);
+                }
+
+                // 13a Replace mode direct DWG patch
+                fontSettings.OutputMode = "replace";
+                string directOutReplace = Path.Combine(tempDir, "direct_out_replace.dwg");
+                if (!CadConverter.PatchDwgDirectlyWithAcCore(directSrcDwg, directOutReplace, directItems, fontSettings, conv, delegate(string m) { Console.WriteLine("    " + m); }))
+                {
+                    Console.WriteLine("FAIL: Direct DWG patch (replace) failed.");
+                    return 18;
+                }
+                string directVerifyRep = Path.Combine(tempDir, "direct_verify_rep.dxf");
+                CadConverter.ConvertDwgToDxf(directOutReplace, directVerifyRep, conv, null);
+                string repTxt = File.ReadAllText(directVerifyRep, Encoding.UTF8);
+                if (repTxt.Contains("SimSun") || repTxt.Contains(".VnArial") || !repTxt.Contains("ltypeshp") ||
+                    !repTxt.Contains("Dầm bê tông cốt thép C30") || !repTxt.Contains("1. CÔNG SUẤT LẮP ĐẶT") || !repTxt.Contains("ĐƯỜNG BẢO TRÌ."))
+                {
+                    Console.WriteLine("FAIL: Direct DWG patch (replace) verification failed.");
+                    return 19;
+                }
+
+                // 13b Bilingual Layer mode direct DWG patch
+                fontSettings.OutputMode = "bilingual_layer";
+                string directOutBi = Path.Combine(tempDir, "direct_out_bi.dwg");
+                if (!CadConverter.PatchDwgDirectlyWithAcCore(directSrcDwg, directOutBi, directItems, fontSettings, conv, delegate(string m) { Console.WriteLine("    " + m); }))
+                {
+                    Console.WriteLine("FAIL: Direct DWG patch (bilingual_layer) failed.");
+                    return 20;
+                }
+                string directVerifyBi = Path.Combine(tempDir, "direct_verify_bi.dxf");
+                CadConverter.ConvertDwgToDxf(directOutBi, directVerifyBi, conv, null);
+                string biTxt = File.ReadAllText(directVerifyBi, Encoding.UTF8);
+                if (!biTxt.Contains("LES_TRANSLATION") || !biTxt.Contains("Dầm bê tông cốt thép C30") || !biTxt.Contains("ĐƯỜNG BẢO TRÌ."))
+                {
+                    Console.WriteLine("FAIL: Direct DWG patch (bilingual_layer) verification failed.");
+                    return 21;
+                }
+                Console.WriteLine("[13] Direct Native DWG Patching (handent + multi-chunk UTF-8 MTEXT + STYLE + LES_TRANSLATION) PASS!");
+
+                // 14. Same-chat continuity guard: ContainsAnyExpectedId + embedded site-adapters.json assistantMessageSelectors
+                List<UniqueTranslationItem> batch2 = new List<UniqueTranslationItem>
+                {
+                    new UniqueTranslationItem { Id = "C9D_0001", SourceProtected = "Beam" }
+                };
+                string staleTurnJson = "```json\n[{\"id\":\"A1B_0001\",\"translation\":\"Cột\"}]\n```";
+                string freshTurnJson = "```json\n[{\"id\":\"C9D_0001\",\"translation\":\"Dầm\"}]\n```";
+                if (PromptComposer.ContainsAnyExpectedId(staleTurnJson, batch2) || !PromptComposer.ContainsAnyExpectedId(freshTurnJson, batch2))
+                {
+                    Console.WriteLine("FAIL: ContainsAnyExpectedId stale/fresh turn check failed.");
+                    return 22;
+                }
+
+                string adaptersText = "";
+                Assembly asm = Assembly.GetExecutingAssembly();
+                string[] resNames = asm.GetManifestResourceNames();
+                for (int r = 0; r < resNames.Length; r++)
+                {
+                    if (resNames[r].EndsWith("site-adapters.json", StringComparison.OrdinalIgnoreCase))
+                    {
+                        using (Stream strm = asm.GetManifestResourceStream(resNames[r]))
+                        using (StreamReader sr = new StreamReader(strm, Encoding.UTF8))
+                        {
+                            adaptersText = sr.ReadToEnd();
+                        }
+                        break;
+                    }
+                }
+                Dictionary<string, SiteAdapterConfig> parsedAdapters = jss.Deserialize<Dictionary<string, SiteAdapterConfig>>(adaptersText);
+                if (parsedAdapters == null || !parsedAdapters.ContainsKey("chatgpt") || !parsedAdapters.ContainsKey("claude") ||
+                    parsedAdapters["chatgpt"].assistantMessageSelectors == null || parsedAdapters["chatgpt"].assistantMessageSelectors.Length == 0 ||
+                    parsedAdapters["chatgpt"].copyButtonSelectors == null || parsedAdapters["chatgpt"].copyButtonSelectors.Length == 0 ||
+                    parsedAdapters["claude"].assistantMessageSelectors == null || parsedAdapters["claude"].assistantMessageSelectors.Length == 0 ||
+                    parsedAdapters["claude"].copyButtonSelectors == null || parsedAdapters["claude"].copyButtonSelectors.Length == 0)
+                {
+                    Console.WriteLine("FAIL: Embedded site-adapters.json missing assistantMessageSelectors or copyButtonSelectors.");
+                    return 23;
+                }
+                string multiJson = "Here is the translation:\n```json\n[\n  {\"id\":\"DAC_0177\",\"translation\":\"Bản vẽ (4)\"},\n  {\"id\":\"DAC_0178\",\"translation\":\"[[BR]][[FMT_01]]WTG-05\"}\n]\n```";
+                Dictionary<string, string> multiParsed = PromptComposer.ParseAiJsonResponse(multiJson);
+                if (multiParsed.Count != 2 || multiParsed["DAC_0177"] != "Bản vẽ (4)" || multiParsed["DAC_0178"] != "[[BR]][[FMT_01]]WTG-05")
+                {
+                    Console.WriteLine("FAIL: Multi-item ParseAiJsonResponse check failed.");
+                    return 26;
+                }
+                Console.WriteLine("[14] Same-chat ID guard, copyButtonSelectors & multi-item JSON parser PASS!");
+
+                // 15. Smart Title-Block Shield: Exploded Auto-Detection, Red-Text Exception, Cross-File Diff, Pin-by-Text
+                StudioSettings shieldCfg = new StudioSettings();
+                shieldCfg.TitleBlockShieldEnabled = true;
+                shieldCfg.ShieldAllowRedText = true;
+                shieldCfg.ShieldAllowLargestText = false;
+                shieldCfg.ShieldAllowCrossFileDiff = true;
+
+                List<CadFileJob> sJobs = new List<CadFileJob>
+                {
+                    new CadFileJob { Id = "F1", FileName = "Dwg1.dwg" },
+                    new CadFileJob { Id = "F2", FileName = "Dwg2.dwg" }
+                };
+
+                List<ExtractedOccurrence> sOcc = new List<ExtractedOccurrence>
+                {
+                    // File 1 Main drawing text (far from bottom-right title block)
+                    new ExtractedOccurrence { FileId = "F1", Section = "ENTITIES", Layer = "0", X = 100, Y = 900, TextHeight = 5, AciColor = 7, IsRedColor = false, RawText = "Concrete Beam Note", ProtectedText = "Concrete Beam Note" },
+                    // File 1 Exploded title block in bottom-right corner (X=850..980, Y=20..120)
+                    new ExtractedOccurrence { FileId = "F1", Section = "ENTITIES", Layer = "0", X = 860, Y = 110, TextHeight = 3, AciColor = 7, IsRedColor = false, RawText = "REV.", ProtectedText = "REV." },
+                    new ExtractedOccurrence { FileId = "F1", Section = "ENTITIES", Layer = "0", X = 900, Y = 110, TextHeight = 3, AciColor = 7, IsRedColor = false, RawText = "DESIGNED", ProtectedText = "DESIGNED" },
+                    new ExtractedOccurrence { FileId = "F1", Section = "ENTITIES", Layer = "0", X = 940, Y = 110, TextHeight = 3, AciColor = 7, IsRedColor = false, RawText = "CHECKED", ProtectedText = "CHECKED" },
+                    new ExtractedOccurrence { FileId = "F1", Section = "ENTITIES", Layer = "0", X = 970, Y = 110, TextHeight = 3, AciColor = 7, IsRedColor = false, RawText = "APPROVED", ProtectedText = "APPROVED" },
+                    new ExtractedOccurrence { FileId = "F1", Section = "ENTITIES", Layer = "0", X = 860, Y = 80, TextHeight = 3, AciColor = 4, IsRedColor = false, RawText = "GCL PALATIAL WIND POWER CO., LTD", ProtectedText = "GCL PALATIAL WIND POWER CO., LTD" },
+                    new ExtractedOccurrence { FileId = "F1", Section = "ENTITIES", Layer = "0", X = 940, Y = 30, TextHeight = 3, AciColor = 7, IsRedColor = false, RawText = "LE NHAT CUONG", ProtectedText = "LE NHAT CUONG" },
+                    new ExtractedOccurrence { FileId = "F1", Section = "ENTITIES", Layer = "0", X = 920, Y = 55, TextHeight = 6, AciColor = 1, IsRedColor = true, RawText = "GENERAL LAYOUT PLAN OF THE WIND FARM", ProtectedText = "GENERAL LAYOUT PLAN OF THE WIND FARM" },
+                    // File 2 identical boilerplate + varying white title (tests Cross-File Diff)
+                    new ExtractedOccurrence { FileId = "F2", Section = "ENTITIES", Layer = "0", X = 100, Y = 900, TextHeight = 5, AciColor = 7, IsRedColor = false, RawText = "Foundation Detail", ProtectedText = "Foundation Detail" },
+                    new ExtractedOccurrence { FileId = "F2", Section = "ENTITIES", Layer = "0", X = 860, Y = 110, TextHeight = 3, AciColor = 7, IsRedColor = false, RawText = "REV.", ProtectedText = "REV." },
+                    new ExtractedOccurrence { FileId = "F2", Section = "ENTITIES", Layer = "0", X = 900, Y = 110, TextHeight = 3, AciColor = 7, IsRedColor = false, RawText = "DESIGNED", ProtectedText = "DESIGNED" },
+                    new ExtractedOccurrence { FileId = "F2", Section = "ENTITIES", Layer = "0", X = 940, Y = 110, TextHeight = 3, AciColor = 7, IsRedColor = false, RawText = "CHECKED", ProtectedText = "CHECKED" },
+                    new ExtractedOccurrence { FileId = "F2", Section = "ENTITIES", Layer = "0", X = 970, Y = 110, TextHeight = 3, AciColor = 7, IsRedColor = false, RawText = "APPROVED", ProtectedText = "APPROVED" },
+                    new ExtractedOccurrence { FileId = "F2", Section = "ENTITIES", Layer = "0", X = 860, Y = 80, TextHeight = 3, AciColor = 4, IsRedColor = false, RawText = "GCL PALATIAL WIND POWER CO., LTD", ProtectedText = "GCL PALATIAL WIND POWER CO., LTD" },
+                    new ExtractedOccurrence { FileId = "F2", Section = "ENTITIES", Layer = "0", X = 940, Y = 30, TextHeight = 3, AciColor = 7, IsRedColor = false, RawText = "LE NHAT CUONG", ProtectedText = "LE NHAT CUONG" },
+                    new ExtractedOccurrence { FileId = "F2", Section = "ENTITIES", Layer = "0", X = 920, Y = 55, TextHeight = 6, AciColor = 7, IsRedColor = false, RawText = "CABLE ROUTING PLAN", ProtectedText = "CABLE ROUTING PLAN" }
+                };
+
+                TitleBlockAnalysis tbRes = TitleBlockShield.AnalyzeAndFilter(sOcc, sJobs, shieldCfg);
+                bool hasConcrete = false, hasRedTitle = false, hasDiffTitle = false, leakedGcl = false, leakedLeNhat = false;
+                for (int i = 0; i < tbRes.ActiveOccurrences.Count; i++)
+                {
+                    string rt = tbRes.ActiveOccurrences[i].RawText;
+                    if (rt == "Concrete Beam Note") hasConcrete = true;
+                    if (rt == "GENERAL LAYOUT PLAN OF THE WIND FARM" && tbRes.ActiveOccurrences[i].ShieldReason == "Exception:RedColor") hasRedTitle = true;
+                    if (rt == "CABLE ROUTING PLAN" && tbRes.ActiveOccurrences[i].ShieldReason == "Exception:CrossFileDiff") hasDiffTitle = true;
+                    if (rt == "GCL PALATIAL WIND POWER CO., LTD") leakedGcl = true;
+                    if (rt == "LE NHAT CUONG") leakedLeNhat = true;
+                }
+                if (!hasConcrete || !hasRedTitle || !hasDiffTitle || leakedGcl || leakedLeNhat || tbRes.AutoDetectedRegions.Count == 0)
+                {
+                    Console.WriteLine(string.Format("FAIL: TitleBlockShield assertions failed (concrete={0}, red={1}, diff={2}, leakedGcl={3}, leakedLeNhat={4}, autoReg={5})",
+                        hasConcrete, hasRedTitle, hasDiffTitle, leakedGcl, leakedLeNhat, tbRes.AutoDetectedRegions.Count));
+                    return 24;
+                }
+
+                string pinBlk;
+                NormalizedRegion pinReg;
+                if (!TitleBlockShield.BuildLockByText("GCL", sOcc, out pinBlk, out pinReg) || pinReg == null)
+                {
+                    Console.WriteLine("FAIL: BuildLockByText(\"GCL\") failed.");
+                    return 25;
+                }
+                Console.WriteLine(string.Format("[15] Smart Title-Block Shield PASS ({0} shielded, {1} exceptions: RedColor + CrossFileDiff, Pin-by-Text OK)!",
+                    tbRes.ShieldedItems.Count, tbRes.ExceptionItems.Count));
+
+                // 16. Excel (.xlsx) OpenXML Scan + Patch + Custom Header Injection
+                string sampleXlsx = Path.Combine(tempDir, "sample.xlsx");
+                OfficeExcelEngine.CreateSampleXlsx(sampleXlsx);
+                StudioSettings officeCfg = new StudioSettings();
+                officeCfg.ExcludeRegexEnabled = true;
+                officeCfg.OutputMode = "replace";
+                OfficeScanResult xlsxScan = OfficeExcelEngine.ScanXlsx(sampleXlsx, "F_XLSX", officeCfg);
+                if (xlsxScan.Occurrences.Count < 3)
+                {
+                    Console.WriteLine("FAIL: Expected >= 3 XLSX translatable strings, got " + xlsxScan.Occurrences.Count);
+                    return 27;
+                }
+                Dictionary<string, UniqueTranslationItem> officeUniq = new Dictionary<string, UniqueTranslationItem>(StringComparer.OrdinalIgnoreCase);
+                for (int i = 0; i < xlsxScan.Occurrences.Count; i++)
+                {
+                    ExtractedOccurrence o = xlsxScan.Occurrences[i];
+                    string uid = "X" + (i + 1).ToString("D3");
+                    o.UniqueItemId = uid;
+                    officeUniq[uid] = new UniqueTranslationItem
+                    {
+                        Id = uid,
+                        SourceProtected = o.ProtectedText,
+                        TranslatedProtected = "EN: " + o.ProtectedText,
+                        Status = "translated"
+                    };
+                }
+                OfficeHeaderConfig hdrCfg = new OfficeHeaderConfig();
+                hdrCfg.Enabled = true;
+                hdrCfg.LeftText = "{FILE}";
+                hdrCfg.CenterText = "LEONARDO HEADER";
+                hdrCfg.RightText = "{DATE} Page {PAGE}/{PAGES}";
+                string outXlsx = Path.Combine(tempDir, "out_translated.xlsx");
+                int xlsxPatched = OfficeExcelEngine.PatchXlsx(sampleXlsx, outXlsx, xlsxScan.Occurrences, officeUniq, officeCfg, hdrCfg, true);
+                if (xlsxPatched < 3 || !File.Exists(outXlsx))
+                {
+                    Console.WriteLine("FAIL: PatchXlsx failed (patched=" + xlsxPatched + ")");
+                    return 28;
+                }
+                OfficeScanResult xlsxVerify = OfficeExcelEngine.ScanXlsx(outXlsx, "F_XLSX_V", officeCfg);
+                string xlsxSheetXml = ReadZipEntryText(outXlsx, "xl/worksheets/sheet1.xml");
+                if (xlsxVerify.Occurrences.Count < 3 || !xlsxVerify.Occurrences[0].RawText.StartsWith("EN:") ||
+                    !xlsxSheetXml.Contains("oddHeader") || !xlsxSheetXml.Contains("LEONARDO HEADER") ||
+                    xlsxSheetXml.IndexOf("headerFooter", StringComparison.Ordinal) > xlsxSheetXml.IndexOf("drawing", StringComparison.Ordinal))
+                {
+                    Console.WriteLine("FAIL: XLSX translated content or OOXML headerFooter order verification failed.");
+                    return 29;
+                }
+                Console.WriteLine(string.Format("[16] Excel (.xlsx) OpenXML Scan, Translate & OOXML-Ordered Custom Header PASS ({0} patched)!", xlsxPatched));
+
+                // 17. Word (.docx) OpenXML Scan + Patch + Custom Header Injection
+                string sampleDocx = Path.Combine(tempDir, "sample.docx");
+                OfficeWordEngine.CreateSampleDocx(sampleDocx);
+                OfficeScanResult docxScan = OfficeWordEngine.ScanDocx(sampleDocx, "F_DOCX", officeCfg);
+                if (docxScan.Occurrences.Count < 2)
+                {
+                    Console.WriteLine("FAIL: Expected >= 2 DOCX paragraphs, got " + docxScan.Occurrences.Count);
+                    return 30;
+                }
+                Dictionary<string, UniqueTranslationItem> docxUniq = new Dictionary<string, UniqueTranslationItem>(StringComparer.OrdinalIgnoreCase);
+                for (int i = 0; i < docxScan.Occurrences.Count; i++)
+                {
+                    ExtractedOccurrence o = docxScan.Occurrences[i];
+                    string uid = "W" + (i + 1).ToString("D3");
+                    o.UniqueItemId = uid;
+                    docxUniq[uid] = new UniqueTranslationItem
+                    {
+                        Id = uid,
+                        SourceProtected = o.ProtectedText,
+                        TranslatedProtected = "EN: " + o.ProtectedText,
+                        Status = "translated"
+                    };
+                }
+                string outDocx = Path.Combine(tempDir, "out_translated.docx");
+                int docxPatched = OfficeWordEngine.PatchDocx(sampleDocx, outDocx, docxScan.Occurrences, docxUniq, officeCfg, hdrCfg, true);
+                string docxHdrXml = ReadZipEntryText(outDocx, "word/header_les.xml");
+                string docxDocXml = ReadZipEntryText(outDocx, "word/document.xml");
+                string docxCtXml = ReadZipEntryText(outDocx, "[Content_Types].xml");
+                string docxRelsXml = ReadZipEntryText(outDocx, "word/_rels/document.xml.rels");
+                if (docxPatched < 2 || string.IsNullOrEmpty(docxHdrXml) || !docxHdrXml.Contains("LEONARDO HEADER") ||
+                    !docxDocXml.Contains("headerReference") || !docxCtXml.Contains("header_les.xml") || !docxRelsXml.Contains("header_les.xml"))
+                {
+                    Console.WriteLine("FAIL: DOCX translate or Custom Header part/rel/sectPr verification failed.");
+                    return 31;
+                }
+                Console.WriteLine(string.Format("[17] Word (.docx) OpenXML Scan, Translate & 3-Column Custom Header PASS ({0} paragraphs)!", docxPatched));
+
+                // 18. LayoutBeautifier visual width, overflow analysis & AI shorten prompt
+                List<UniqueTranslationItem> laList = new List<UniqueTranslationItem>
+                {
+                    new UniqueTranslationItem { Id = "L001", SourceProtected = "梁配筋图", TranslatedProtected = "Bản vẽ bố trí cốt thép dầm chính tầng mái kéo dài", Status = "translated" },
+                    new UniqueTranslationItem { Id = "L002", SourceProtected = "柱", TranslatedProtected = "Cột", Status = "translated" }
+                };
+                Dictionary<string, UniqueTranslationItem> laMap = new Dictionary<string, UniqueTranslationItem>(StringComparer.OrdinalIgnoreCase);
+                laMap["L001"] = laList[0];
+                laMap["L002"] = laList[1];
+                LayoutAuditReport laRep = LayoutBeautifier.AnalyzeTranslations(laList, null);
+                string aiShorten = LayoutBeautifier.BuildAiShortenPrompt(laRep.Issues, laMap, "Vietnamese");
+                if (laRep.OverflowCount != 1 || !laRep.RecommendedWidthFactorByUniqueId.ContainsKey("L001") || !aiShorten.Contains("max_chars"))
+                {
+                    Console.WriteLine("FAIL: LayoutBeautifier overflow or AI shorten prompt check failed.");
+                    return 32;
+                }
+                Console.WriteLine(string.Format("[18] LayoutBeautifier PASS (Overflow={0}, L001 WidthFactor={1:0.00}, AI Shorten Prompt OK)!",
+                    laRep.OverflowCount, laRep.RecommendedWidthFactorByUniqueId["L001"]));
+
+                // 19. AutoUpdater SemVer comparisons
+                if (AutoUpdater.CompareVersions("2.1.0", "2.0.0") <= 0 ||
+                    AutoUpdater.CompareVersions("v2.0.0", "2.0.0") != 0 ||
+                    AutoUpdater.CompareVersions("1.9.9", "2.0.0") >= 0)
+                {
+                    Console.WriteLine("FAIL: AutoUpdater.CompareVersions check failed.");
+                    return 33;
+                }
+                Console.WriteLine("[19] AutoUpdater SemVer Check PASS!");
+
+                // 20. CadPrinter AutoCAD 2021 DWG -> Vector PDF Plot
+                string outPdf = Path.Combine(tempDir, "plotted_test.pdf");
+                CadPrintOptions printOpt = new CadPrintOptions();
+                printOpt.PaperSize = "A3";
+                printOpt.Orientation = "Landscape";
+                printOpt.ColorMode = "Monochrome";
+                printOpt.PlotArea = "Extents";
+                printOpt.OutputPdfPath = outPdf;
+                CadPrintResult printRes = CadPrinter.PrintDwgToPdf(directOutBi, printOpt, conv, delegate(string m) { Console.WriteLine("    " + m); });
+                if (!printRes.Success || !File.Exists(outPdf) || new FileInfo(outPdf).Length < 512)
+                {
+                    Console.WriteLine("FAIL: CadPrinter PDF plot failed: " + printRes.Message + "\nConsole:\n" + printRes.ConsoleOutput);
+                    return 34;
+                }
+                Console.WriteLine(string.Format("[20] CadPrinter Vector PDF Plot PASS ({0:N0} bytes)!", new FileInfo(outPdf).Length));
+
+                Console.WriteLine("=== ALL 20 SELF-TESTS PASSED ===");
+                return 0;
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine("FAIL EXCEPTION: " + ex.ToString());
+                return 99;
+            }
+            finally
+            {
+                try { Directory.Delete(tempDir, true); } catch { }
+            }
+        }
+
+        private static string BuildUnicodeFontTestDxfFromRoundtrip(string baseDxfPath, string tempDir)
+        {
+            List<DxfPair> pairs = DxfEngine.ParseDxf(baseDxfPath);
+            List<DxfPair> outPairs = new List<DxfPair>(pairs.Count + 40);
+            bool inStyleTable = false;
+            bool injectedExtraStyles = false;
+            int i = 0;
+            while (i < pairs.Count)
+            {
+                DxfPair p = pairs[i];
+                if (p.Code == 0 && p.Value == "TABLE" && i + 1 < pairs.Count && pairs[i + 1].Code == 2 && pairs[i + 1].Value.Trim().ToUpperInvariant() == "STYLE")
+                {
+                    inStyleTable = true;
+                    outPairs.Add(p);
+                    outPairs.Add(pairs[i + 1]);
+                    i += 2;
+                    continue;
+                }
+                if (inStyleTable && p.Code == 0 && p.Value == "STYLE" && !injectedExtraStyles)
+                {
+                    // Rewrite first STYLE (Standard) to mimic empty code 3 + 1001 ACAD SimSun (34306)
+                    outPairs.Add(p);
+                    i++;
+                    while (i < pairs.Count && pairs[i].Code != 0)
+                    {
+                        if (pairs[i].Code == 3) outPairs.Add(new DxfPair(3, ""));
+                        else if (pairs[i].Code == 1001) { i++; while (i < pairs.Count && pairs[i].Code >= 1000) i++; continue; }
+                        else outPairs.Add(pairs[i]);
+                        i++;
+                    }
+                    outPairs.Add(new DxfPair(1001, "ACAD"));
+                    outPairs.Add(new DxfPair(1000, "SimSun"));
+                    outPairs.Add(new DxfPair(1071, "34306"));
+
+                    // Also add a Style-Vnarial (bold flag 0x02000000 | 34 = 33554466) and a shape STYLE (70=1, ltypeshp.shx)
+                    outPairs.Add(new DxfPair(0, "STYLE"));
+                    outPairs.Add(new DxfPair(5, "9E01"));
+                    outPairs.Add(new DxfPair(330, "3"));
+                    outPairs.Add(new DxfPair(100, "AcDbSymbolTableRecord"));
+                    outPairs.Add(new DxfPair(100, "AcDbTextStyleTableRecord"));
+                    outPairs.Add(new DxfPair(2, "Style-Vnarial"));
+                    outPairs.Add(new DxfPair(70, "0"));
+                    outPairs.Add(new DxfPair(40, "0.0"));
+                    outPairs.Add(new DxfPair(41, "1.0"));
+                    outPairs.Add(new DxfPair(50, "0.0"));
+                    outPairs.Add(new DxfPair(71, "0"));
+                    outPairs.Add(new DxfPair(42, "0.2"));
+                    outPairs.Add(new DxfPair(3, ""));
+                    outPairs.Add(new DxfPair(4, ""));
+                    outPairs.Add(new DxfPair(1001, "ACAD"));
+                    outPairs.Add(new DxfPair(1000, ".VnArial"));
+                    outPairs.Add(new DxfPair(1071, "33554466"));
+
+                    outPairs.Add(new DxfPair(0, "STYLE"));
+                    outPairs.Add(new DxfPair(5, "9E02"));
+                    outPairs.Add(new DxfPair(330, "3"));
+                    outPairs.Add(new DxfPair(100, "AcDbSymbolTableRecord"));
+                    outPairs.Add(new DxfPair(100, "AcDbTextStyleTableRecord"));
+                    outPairs.Add(new DxfPair(2, ""));
+                    outPairs.Add(new DxfPair(70, "1"));
+                    outPairs.Add(new DxfPair(40, "0.0"));
+                    outPairs.Add(new DxfPair(41, "1.0"));
+                    outPairs.Add(new DxfPair(50, "0.0"));
+                    outPairs.Add(new DxfPair(71, "0"));
+                    outPairs.Add(new DxfPair(42, "0.2"));
+                    outPairs.Add(new DxfPair(3, "ltypeshp.shx"));
+                    outPairs.Add(new DxfPair(4, ""));
+
+                    injectedExtraStyles = true;
+                    continue;
+                }
+                if (inStyleTable && p.Code == 0 && p.Value == "ENDTAB")
+                {
+                    inStyleTable = false;
+                }
+                if (p.Code == 1 && p.Value.Contains("SimSun|b0|i0;"))
+                {
+                    outPairs.Add(new DxfPair(1, p.Value.Replace("SimSun|b0|i0;", "SimSun|b1|i0|c134|p2;")));
+                    i++;
+                    continue;
+                }
+                outPairs.Add(p);
+                i++;
+            }
+
+            DxfEngine.UpdateHandseedPublic(outPairs, 0xA000);
+            string path = Path.Combine(tempDir, "font_test.dxf");
+            DxfEngine.WriteDxf(path, outPairs);
+            return path;
+        }
+
+        private static bool CreateSampleDwgWithAcCore(string seedDxf, string outDwg, string accorePath)
+        {
+            string scrPath = Path.Combine(Path.GetDirectoryName(outDwg), "seed.scr");
+            string lispOut = outDwg.Replace("\\", "/");
+            StringBuilder scr = new StringBuilder();
+            scr.AppendLine("FILEDIA 0");
+            scr.AppendLine("CMDDIA 0");
+            scr.AppendLine("(entmake (list '(0 . \"MTEXT\") '(100 . \"AcDbEntity\") '(8 . \"STRUCT_TEXT\") '(100 . \"AcDbMText\") '(10 0.0 0.0 0.0) '(40 . 200.0) '(41 . 2000.0) '(1 . \"{\\\\fSimSun|b0|i0;General Structural Note\\\\PUse HRB400 steel}\")))");
+            scr.AppendLine(string.Format("(command \"_.SAVEAS\" \"2018\" \"{0}\")", lispOut));
+            scr.AppendLine("_.QUIT _Y");
+            File.WriteAllText(scrPath, scr.ToString(), new UTF8Encoding(false));
+
+            System.Diagnostics.ProcessStartInfo psi = new System.Diagnostics.ProcessStartInfo();
+            psi.FileName = accorePath;
+            psi.Arguments = string.Format("/i \"{0}\" /s \"{1}\" /l en-US", seedDxf, scrPath);
+            psi.UseShellExecute = false;
+            psi.CreateNoWindow = true;
+            using (System.Diagnostics.Process p = System.Diagnostics.Process.Start(psi))
+            {
+                if (!p.WaitForExit(30000)) { try { p.Kill(); } catch { } return false; }
+            }
+            return File.Exists(outDwg) && new FileInfo(outDwg).Length > 0;
+        }
+
+        private static string ReadZipEntryText(string zipPath, string entryName)
+        {
+            if (!File.Exists(zipPath)) return "";
+            using (System.IO.Compression.ZipArchive zip = System.IO.Compression.ZipFile.OpenRead(zipPath))
+            {
+                for (int i = 0; i < zip.Entries.Count; i++)
+                {
+                    if (string.Equals(zip.Entries[i].FullName.Replace('\\', '/'), entryName, StringComparison.OrdinalIgnoreCase))
+                    {
+                        using (Stream s = zip.Entries[i].Open())
+                        using (StreamReader sr = new StreamReader(s, Encoding.UTF8))
+                        {
+                            return sr.ReadToEnd();
+                        }
+                    }
+                }
+            }
+            return "";
+        }
+
+        private static string BuildSampleDxf()
+        {
+            // Minimal valid AC1009 (R12) DXF readable by AutoCAD 2021 without APPID/OBJECTS boilerplate
+            return string.Join("\r\n", new string[]
+            {
+                "  0", "SECTION",
+                "  2", "HEADER",
+                "  9", "$ACADVER",
+                "  1", "AC1009",
+                "  0", "ENDSEC",
+                "  0", "SECTION",
+                "  2", "TABLES",
+                "  0", "TABLE",
+                "  2", "LAYER",
+                " 70", "3",
+                "  0", "LAYER",
+                "  2", "0",
+                " 70", "0",
+                " 62", "7",
+                "  6", "CONTINUOUS",
+                "  0", "LAYER",
+                "  2", "STRUCT_TEXT",
+                " 70", "0",
+                " 62", "3",
+                "  6", "CONTINUOUS",
+                "  0", "LAYER",
+                "  2", "GRID",
+                " 70", "0",
+                " 62", "1",
+                "  6", "CONTINUOUS",
+                "  0", "ENDTAB",
+                "  0", "TABLE",
+                "  2", "STYLE",
+                " 70", "1",
+                "  0", "STYLE",
+                "  2", "STANDARD",
+                " 70", "0",
+                " 40", "0.0",
+                " 41", "1.0",
+                " 50", "0.0",
+                " 71", "0",
+                " 42", "250.0",
+                "  3", "txt.shx",
+                "  4", "",
+                "  0", "ENDTAB",
+                "  0", "ENDSEC",
+                "  0", "SECTION",
+                "  2", "ENTITIES",
+                "  0", "TEXT",
+                "  8", "STRUCT_TEXT",
+                " 10", "0.0",
+                " 20", "1000.0",
+                " 30", "0.0",
+                " 40", "250.0",
+                "  1", "Concrete Beam C30 Rebar %%c12@200",
+                "  7", "STANDARD",
+                "  0", "TEXT",
+                "  8", "GRID",
+                " 10", "5000.0",
+                " 20", "5000.0",
+                " 30", "0.0",
+                " 40", "250.0",
+                "  1", "Axis Line Should Be Excluded",
+                "  7", "STANDARD",
+                "  0", "ENDSEC",
+                "  0", "EOF"
+            }) + "\r\n";
+        }
+    }
+}

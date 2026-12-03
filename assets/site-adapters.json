@@ -1,0 +1,85 @@
+{
+  "chatgpt": {
+    "name": "ChatGPT",
+    "url": "https://chatgpt.com",
+    "newChatUrl": "https://chatgpt.com/",
+    "inputSelectors": [
+      "#prompt-textarea",
+      "div.ProseMirror[contenteditable='true']",
+      "textarea[data-id='root']",
+      "textarea"
+    ],
+    "sendButtonSelectors": [
+      "button[data-testid='send-button']",
+      "button[aria-label='Send prompt']",
+      "button[aria-label*='Send' i]",
+      "form button[type='submit']"
+    ],
+    "generatingSelectors": [
+      "button[data-testid='stop-button']",
+      "button[aria-label*='Stop' i]"
+    ],
+    "assistantMessageSelectors": [
+      "[data-message-author-role='assistant']",
+      "article[data-testid^='conversation-turn-']"
+    ],
+    "replyCodeSelectors": [
+      "[data-message-author-role='assistant'] .cm-content",
+      "[data-message-author-role='assistant'] .cm-editor",
+      "[data-message-author-role='assistant'] pre code",
+      "[data-message-author-role='assistant'] code",
+      "[data-message-author-role='assistant']"
+    ],
+    "copyButtonSelectors": [
+      "[data-message-author-role='assistant'] pre button[aria-label*='Copy' i]",
+      "[data-message-author-role='assistant'] button[aria-label*='Copy' i]",
+      "button[data-testid='copy-turn-action-button']",
+      "article button[aria-label='Copy']"
+    ],
+    "loginOrChallengeSelectors": [
+      "#cf-challenge-running",
+      "iframe[src*='challenges.cloudflare.com']",
+      "button[data-testid='login-button']"
+    ]
+  },
+  "claude": {
+    "name": "Claude",
+    "url": "https://claude.ai",
+    "newChatUrl": "https://claude.ai/new",
+    "inputSelectors": [
+      "div.ProseMirror[contenteditable='true']",
+      "[contenteditable='true'][role='textbox']",
+      "fieldset textarea",
+      "textarea"
+    ],
+    "sendButtonSelectors": [
+      "button[aria-label='Send message']",
+      "button[aria-label*='Send' i]",
+      "fieldset button[type='button']:not([disabled])"
+    ],
+    "generatingSelectors": [
+      "button[aria-label='Stop response']",
+      "button[aria-label*='Stop' i]"
+    ],
+    "assistantMessageSelectors": [
+      "div.font-claude-response",
+      "[data-is-streaming]",
+      "div[class*='font-claude']"
+    ],
+    "replyCodeSelectors": [
+      "div.font-claude-response pre code",
+      "div[class*='font-claude'] pre code",
+      "pre code"
+    ],
+    "copyButtonSelectors": [
+      "div.font-claude-response button[aria-label*='Copy' i]",
+      "button[data-testid='action-bar-copy']",
+      "button[aria-label*='Copy' i]"
+    ],
+    "loginOrChallengeSelectors": [
+      "#cf-challenge-running",
+      "iframe[src*='challenges.cloudflare.com']",
+      "input[type='email'][name='email']"
+    ]
+  }
+}

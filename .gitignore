@@ -1,0 +1,12 @@
+deps/
+dist/
+*.exe
+*.new
+*.update
+*.tmp
+*.log
+staging/
+LES_Translated/
+.vs/
+bin/
+obj/

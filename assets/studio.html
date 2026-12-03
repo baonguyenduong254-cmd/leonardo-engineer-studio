@@ -1,0 +1,1223 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Leonardo Engineer Studio</title>
+<style>
+  :root {
+    --hg-bg: #242326;
+    --hg-surface: #2D2B2F;
+    --hg-surface-elevated: #343238;
+    --hg-surface-recessed: #1F1E22;
+    --hg-popover: #252428;
+    --hg-text: #EEE8DF;
+    --hg-text-soft: #C8C0B4;
+    --hg-muted: #9B9388;
+    --hg-gold: #D5B477;
+    --hg-gold-bright: #E6CB96;
+    --hg-gold-deep: #A9884B;
+    --hg-gold-dim: rgba(213, 180, 119, 0.14);
+    --hg-border: rgba(238, 232, 223, 0.08);
+    --hg-border-hover: rgba(213, 180, 119, 0.44);
+    --hg-border-strong: rgba(213, 180, 119, 0.78);
+    --hg-green: #4ADE80;
+    --hg-green-dim: rgba(74, 222, 128, 0.13);
+    --hg-amber: #FBBF24;
+    --hg-amber-dim: rgba(251, 191, 36, 0.14);
+    --hg-red: #F87171;
+    --hg-red-dim: rgba(248, 113, 113, 0.14);
+    --hg-shadow: 0 8px 24px rgba(0, 0, 0, 0.28);
+    --font-sans: 'Segoe UI Variable', 'Segoe UI', system-ui, -apple-system, sans-serif;
+    --font-mono: 'Cascadia Mono', 'Consolas', ui-monospace, monospace;
+  }
+
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0; padding: 0; height: 100%; overflow: hidden;
+    background: var(--hg-bg);
+    background-image: radial-gradient(ellipse 75% 30% at 50% 0%, rgba(213, 180, 119, 0.06), transparent 70%);
+    color: var(--hg-text);
+    font-family: var(--font-sans);
+    font-size: 12.5px;
+    line-height: 1.45;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  ::-webkit-scrollbar { width: 6px; height: 6px; }
+  ::-webkit-scrollbar-track { background: var(--hg-surface-recessed); }
+  ::-webkit-scrollbar-thumb { background: #434048; border-radius: 99px; }
+  ::-webkit-scrollbar-thumb:hover { background: var(--hg-gold-deep); }
+
+  :focus-visible { outline: 2px solid var(--hg-gold); outline-offset: 2px; }
+  input[type="checkbox"] { accent-color: var(--hg-gold); width: 14px; height: 14px; cursor: pointer; flex-shrink: 0; }
+
+  .app { display: flex; flex-direction: column; height: 100%; }
+
+  /* HABSBURG TOPBAR */
+  .header {
+    padding: 10px 14px;
+    background: linear-gradient(180deg, #323035 0%, #2D2B2F 100%);
+    border-bottom: 1px solid var(--hg-border);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    box-shadow: 0 4px 16px rgba(0,0,0,0.22);
+    z-index: 2;
+  }
+  .brand { display: flex; align-items: center; gap: 11px; min-width: 0; }
+  .crest-frame {
+    width: 44px; height: 44px; border-radius: 12px; flex-shrink: 0;
+    background: radial-gradient(circle at 50% 48%, rgba(213, 180, 119, 0.18) 0%, rgba(213, 180, 119, 0.05) 58%, rgba(31, 30, 34, 0.92) 100%);
+    border: 1px solid rgba(213, 180, 119, 0.36);
+    box-shadow: inset 0 1px 0 rgba(230, 203, 150, 0.18), 0 4px 12px rgba(0, 0, 0, 0.25);
+    display: flex; align-items: center; justify-content: center;
+    overflow: hidden;
+  }
+  .crest-frame img { width: 38px; height: 38px; object-fit: contain; display: block; }
+  .brand-text { display: flex; flex-direction: column; min-width: 0; }
+  .brand-name {
+    font-size: 13.5px; font-weight: 800; letter-spacing: 0.06em; text-transform: uppercase;
+    background: linear-gradient(135deg, #F4E8D1 0%, #D5B477 60%, #B89552 100%);
+    -webkit-background-clip: text; color: transparent;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .brand-sub {
+    font-size: 9.5px; font-weight: 600; letter-spacing: 0.11em; color: var(--hg-muted);
+    text-transform: uppercase; margin-top: 2px;
+  }
+  .top-actions { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
+
+  .pill-btn {
+    display: inline-flex; align-items: center; gap: 6px;
+    font-size: 11px; font-weight: 600; padding: 5px 10px; border-radius: 8px;
+    border: 1px solid var(--hg-border); background: var(--hg-surface-recessed); color: var(--hg-text-soft);
+    cursor: pointer; white-space: nowrap; transition: all 140ms ease;
+  }
+  .pill-btn:hover { border-color: var(--hg-border-hover); color: var(--hg-text); background: var(--hg-surface-elevated); }
+  .pill-btn.has-update {
+    border-color: var(--hg-border-strong); background: rgba(213, 180, 119, 0.16); color: var(--hg-gold-bright);
+  }
+  .status-dot {
+    width: 7px; height: 7px; border-radius: 50%; background: var(--hg-gold);
+    box-shadow: 0 0 0 2px rgba(213, 180, 119, 0.22); flex-shrink: 0;
+  }
+  .status-dot.bad { background: var(--hg-red); box-shadow: 0 0 0 2px rgba(248, 113, 113, 0.22); }
+
+  /* STREAMLINED TABS */
+  .tabs {
+    display: flex; gap: 4px; padding: 0 12px;
+    background: var(--hg-surface);
+    border-bottom: 1px solid var(--hg-border);
+  }
+  .tab {
+    padding: 9px 12px; font-size: 12px; font-weight: 600; color: var(--hg-muted);
+    cursor: pointer; border-bottom: 2px solid transparent; transition: color 140ms ease, border-color 140ms ease;
+    white-space: nowrap;
+  }
+  .tab:hover { color: var(--hg-text); }
+  .tab.active { color: var(--hg-gold-bright); border-bottom-color: var(--hg-gold); }
+
+  .content { flex: 1; overflow-y: auto; padding: 12px 14px; }
+  .section { display: none; }
+  .section.active { display: block; }
+
+  /* CARDS & CONTROLS */
+  .card {
+    background: var(--hg-surface);
+    border: 1px solid var(--hg-border);
+    border-radius: 10px;
+    padding: 12px 13px;
+    margin-bottom: 11px;
+    box-shadow: 0 2px 10px rgba(0,0,0,0.14);
+  }
+  .card-title {
+    font-size: 11px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase;
+    color: var(--hg-gold); margin-bottom: 9px;
+    display: flex; justify-content: space-between; align-items: center; gap: 8px;
+  }
+  .row { display: flex; gap: 7px; align-items: center; flex-wrap: wrap; }
+  .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .grid-3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; }
+
+  /* BUTTONS */
+  .btn {
+    border: 1px solid var(--hg-border);
+    background: var(--hg-surface-elevated);
+    color: var(--hg-text);
+    padding: 7px 11px;
+    border-radius: 8px;
+    font-size: 12px;
+    font-weight: 600;
+    font-family: inherit;
+    cursor: pointer;
+    display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+    transition: all 140ms ease;
+    white-space: nowrap;
+  }
+  .btn:hover { border-color: var(--hg-border-hover); background: #3D3A42; }
+  .btn:active { transform: translateY(1px); }
+  .btn-gold {
+    background: linear-gradient(135deg, #E6CB96 0%, #D5B477 55%, #B99653 100%);
+    color: #1F1E22; border-color: var(--hg-gold-bright); font-weight: 700;
+    box-shadow: 0 3px 12px rgba(213, 180, 119, 0.22);
+  }
+  .btn-gold:hover { background: linear-gradient(135deg, #F0D9AC 0%, #DFC086 60%, #C5A25F 100%); border-color: #F4E8D1; }
+  .btn-running {
+    background: var(--hg-amber-dim); color: var(--hg-amber); border-color: rgba(251,191,36,0.55); font-weight: 700;
+  }
+  .btn-emerald {
+    background: var(--hg-green-dim); color: var(--hg-green); border-color: rgba(74, 222, 128, 0.36); font-weight: 700;
+  }
+  .btn-emerald:hover { background: rgba(74, 222, 128, 0.22); border-color: rgba(74, 222, 128, 0.65); }
+  .btn-ghost { background: var(--hg-surface-recessed); color: var(--hg-text-soft); }
+  .btn-danger { background: var(--hg-red-dim); color: var(--hg-red); border-color: rgba(248, 113, 113, 0.35); }
+  .btn-sm { padding: 4px 9px; font-size: 11px; border-radius: 6px; }
+  .hero-btn { width: 100%; padding: 10px 14px; font-size: 13px; border-radius: 9px; margin-bottom: 8px; }
+
+  input[type="text"], input[type="number"], input[type="color"], textarea, select {
+    width: 100%;
+    background: var(--hg-surface-recessed);
+    color: var(--hg-text);
+    border: 1px solid var(--hg-border);
+    border-radius: 7px;
+    padding: 7px 9px;
+    font-family: inherit;
+    font-size: 12px;
+    transition: border-color 140ms ease;
+  }
+  input[type="color"] { padding: 2px 4px; height: 32px; cursor: pointer; }
+  input:focus, textarea:focus, select:focus { outline: none; border-color: var(--hg-border-strong); }
+
+  .fmt-pills { display: flex; gap: 5px; flex-wrap: wrap; margin-bottom: 8px; }
+  .fmt-pill {
+    font-family: var(--font-mono); font-size: 10px; font-weight: 700;
+    padding: 2px 7px; border-radius: 5px;
+    background: var(--hg-surface-recessed); border: 1px solid var(--hg-border); color: var(--hg-gold-bright);
+  }
+
+  /* STATS */
+  .stats-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 7px; margin-bottom: 8px; }
+  .stat-tile {
+    background: var(--hg-surface-recessed); border: 1px solid var(--hg-border);
+    border-radius: 8px; padding: 7px 9px;
+  }
+  .stat-val { font-size: 17px; font-weight: 800; font-family: var(--font-mono); color: var(--hg-gold-bright); font-variant-numeric: tabular-nums; }
+  .stat-lbl { font-size: 9.5px; color: var(--hg-muted); text-transform: uppercase; letter-spacing: 0.07em; }
+
+  .progress-wrap { height: 5px; background: var(--hg-surface-recessed); border-radius: 99px; overflow: hidden; margin-bottom: 9px; }
+  .progress-fill { height: 100%; width: 0%; background: linear-gradient(90deg, var(--hg-gold-deep), var(--hg-gold-bright)); transition: width 0.25s ease; }
+
+  .toggle-row { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--hg-text-soft); cursor: pointer; padding: 3px 0; }
+  .toggle-row:hover { color: var(--hg-text); }
+
+  /* JOB ITEMS */
+  .job-item {
+    display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    padding: 8px 10px; background: var(--hg-surface-recessed);
+    border: 1px solid var(--hg-border); border-left: 3px solid var(--hg-gold-deep);
+    border-radius: 8px; margin-bottom: 6px;
+  }
+  .job-item.st-done { border-left-color: var(--hg-green); }
+  .job-item.st-translating { border-left-color: var(--hg-gold-bright); }
+  .job-item.st-error { border-left-color: var(--hg-red); }
+  .ext-badge {
+    font-family: var(--font-mono); font-size: 10px; font-weight: 800; padding: 2px 6px;
+    border-radius: 5px; background: rgba(213, 180, 119, 0.14); color: var(--hg-gold-bright); flex-shrink: 0;
+  }
+  .job-name { font-weight: 600; font-size: 12px; color: var(--hg-text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .job-meta { font-size: 11px; color: var(--hg-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+  .badge {
+    font-size: 10px; font-weight: 700; padding: 2px 7px; border-radius: 99px;
+    text-transform: uppercase; letter-spacing: 0.04em; flex-shrink: 0;
+  }
+  .b-pending { background: rgba(155, 147, 136, 0.14); color: var(--hg-muted); }
+  .b-scanned, .b-cached { background: var(--hg-gold-dim); color: var(--hg-gold-bright); }
+  .b-translating { background: var(--hg-amber-dim); color: var(--hg-amber); }
+  .b-translated, .b-edited, .b-done { background: var(--hg-green-dim); color: var(--hg-green); }
+  .b-error, .b-warning, .b-overflow { background: var(--hg-red-dim); color: var(--hg-red); }
+  .b-tight { background: var(--hg-amber-dim); color: var(--hg-amber); }
+
+  /* LAYER & PRESET CHIPS */
+  .layer-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(145px, 1fr)); gap: 5px; max-height: 170px; overflow-y: auto; }
+  .layer-chip {
+    display: flex; align-items: center; gap: 6px; padding: 5px 8px;
+    background: var(--hg-surface-recessed); border: 1px solid var(--hg-border); border-radius: 6px;
+    font-size: 11px; color: var(--hg-text-soft); cursor: pointer;
+  }
+  .layer-chip.excluded { border-color: rgba(248,113,113,0.45); background: var(--hg-red-dim); color: #FCA5A5; }
+  .preset-chip {
+    padding: 5px 10px; border-radius: 7px; border: 1px solid var(--hg-border);
+    background: var(--hg-surface-recessed); color: var(--hg-text-soft);
+    font-size: 11.5px; font-weight: 600; cursor: pointer;
+  }
+  .preset-chip.active { border-color: var(--hg-border-strong); background: var(--hg-gold-dim); color: var(--hg-gold-bright); }
+
+  /* HEADER PREVIEW */
+  .hdr-preview-paper {
+    background: #FFFFFF; color: #333333; border-radius: 7px; padding: 8px 12px;
+    border: 1px solid var(--hg-border-hover); border-bottom: 2px solid var(--hg-gold);
+    display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; margin-top: 8px;
+    font-size: 11px;
+  }
+
+  /* REVIEW & LAYOUT */
+  .review-row {
+    background: var(--hg-surface-recessed); border: 1px solid var(--hg-border);
+    border-radius: 8px; padding: 8px 10px; margin-bottom: 7px;
+  }
+  .review-head { display: flex; justify-content: space-between; align-items: center; font-size: 10.5px; color: var(--hg-muted); margin-bottom: 4px; }
+  .review-id { font-family: var(--font-mono); color: var(--hg-gold); font-weight: 700; }
+  .review-src {
+    font-size: 12px; color: var(--hg-text); padding: 5px 7px; margin-bottom: 5px;
+    background: rgba(0,0,0,0.22); border-left: 2px solid var(--hg-gold-deep); border-radius: 4px;
+    word-break: break-word;
+  }
+
+  /* LOG DRAWER */
+  .log-drawer {
+    background: var(--hg-surface-recessed);
+    border-top: 1px solid var(--hg-border);
+    display: flex; flex-direction: column;
+  }
+  .log-bar {
+    display: flex; justify-content: space-between; align-items: center;
+    padding: 4px 12px; font-size: 10px; font-weight: 700; letter-spacing: 0.08em;
+    text-transform: uppercase; color: var(--hg-muted); border-bottom: 1px solid var(--hg-border);
+  }
+  .logs {
+    height: 78px; overflow-y: auto; padding: 6px 12px;
+    font-family: var(--font-mono); font-size: 10.5px; color: var(--hg-text-soft);
+    transition: height 150ms ease;
+  }
+  .logs.expanded { height: 195px; }
+  .log-line { margin-bottom: 2px; white-space: pre-wrap; word-break: break-word; }
+
+  .muted-note { font-size: 11px; color: var(--hg-muted); }
+</style>
+</head>
+<body>
+<div class="app">
+  <!-- TOPBAR -->
+  <div class="header">
+    <div class="brand">
+      <div class="crest-frame">
+        <img src="app.png" alt="Leonardo Crest" onerror="this.style.display='none'" />
+      </div>
+      <div class="brand-text">
+        <span class="brand-name">Leonardo Engineer Studio</span>
+        <span class="brand-sub">Habsburg Obsidian · CAD &amp; Office AI</span>
+      </div>
+    </div>
+    <div class="top-actions">
+      <button class="pill-btn" id="btnUpdate" onclick="handleUpdateClick()" title="Check GitHub online update">
+        <span id="updText">v2.0.0 · Update</span>
+      </button>
+      <button class="pill-btn" id="btnConverter" onclick="send('pickConverter')" title="AutoCAD Core Console / ODA">
+        <span class="status-dot" id="convDot"></span>
+        <span id="convText">Detecting...</span>
+      </button>
+    </div>
+  </div>
+
+  <!-- TABS -->
+  <div class="tabs">
+    <div class="tab active" data-tab="queue">Workspace</div>
+    <div class="tab" data-tab="shield">Shield &amp; Header</div>
+    <div class="tab" data-tab="review">Review &amp; Layout (<span id="revCount">0</span>)</div>
+    <div class="tab" data-tab="print">Print PDF</div>
+  </div>
+
+  <div class="content">
+    <!-- TAB 1: WORKSPACE -->
+    <div class="section active" id="tab-queue">
+      <div class="card">
+        <div class="card-title">
+          <span>Batch Input &amp; Zero-Touch Automation</span>
+          <span class="muted-note" id="tmBadge">TM: 0</span>
+        </div>
+
+        <div class="fmt-pills">
+          <span class="fmt-pill">.DWG</span>
+          <span class="fmt-pill">.DXF</span>
+          <span class="fmt-pill">.XLSX (Excel)</span>
+          <span class="fmt-pill">.DOCX (Word)</span>
+        </div>
+
+        <button class="btn btn-gold hero-btn" id="btnAutoRun" onclick="toggleFullAuto()">
+          &#9654; Auto Run Pipeline (Scan &#8594; Dịch &#8594; Căn Lề &#8594; Xuất File)
+        </button>
+
+        <div class="row" style="margin-bottom:8px;">
+          <button class="btn" style="flex:1" onclick="send('pickFiles')">+ Add Files</button>
+          <button class="btn btn-ghost" style="flex:1" onclick="send('pickFolder')">+ Add Folder</button>
+          <button class="btn btn-ghost" onclick="sendWithSettings('scanQueue')">Scan Only</button>
+          <button class="btn btn-emerald" onclick="sendWithSettings('exportAll')">Export All</button>
+          <button class="btn btn-danger btn-sm" onclick="send('clearQueue')">Clear</button>
+        </div>
+
+        <div class="row" style="margin-bottom:6px;">
+          <input type="text" id="outDirInput" placeholder="Output folder (auto-created next to first file)" style="flex:1" onchange="syncSettings()" />
+          <button class="btn btn-sm btn-ghost" onclick="send('pickOutputDir')">Browse</button>
+          <button class="btn btn-sm btn-ghost" onclick="send('openOutputFolder')">Open</button>
+        </div>
+
+        <label class="toggle-row">
+          <input type="checkbox" id="chkAutoExport" onchange="syncSettings()" />
+          <span>Tự động xuất file hoàn chỉnh ngay sau khi AI dịch xong tất cả file</span>
+        </label>
+        <label class="toggle-row">
+          <input type="checkbox" id="chkAutoBeautify" onchange="syncSettings()" />
+          <span>Tự động cân chỉnh Layout / Auto-Fit chữ &amp; phát hiện tràn khung CAD</span>
+        </label>
+      </div>
+
+      <div class="card">
+        <div class="card-title">
+          <span>Project Deduplication &amp; Progress</span>
+          <span id="batchProgressLabel" style="font-family:var(--font-mono);font-size:10.5px;">0 / 0</span>
+        </div>
+        <div class="stats-grid">
+          <div class="stat-tile"><div class="stat-val" id="stFiles">0</div><div class="stat-lbl">Files</div></div>
+          <div class="stat-tile"><div class="stat-val" id="stOcc">0</div><div class="stat-lbl">Strings</div></div>
+          <div class="stat-tile"><div class="stat-val" id="stUnique">0</div><div class="stat-lbl">Unique</div></div>
+          <div class="stat-tile"><div class="stat-val" id="stDone">0</div><div class="stat-lbl">Done / TM</div></div>
+        </div>
+        <div class="progress-wrap"><div class="progress-fill" id="progressFill"></div></div>
+        <div id="jobsList"><div class="muted-note">Kéo thả .DWG / .DXF / .XLSX / .DOCX vào đây hoặc bấm "+ Add Files".</div></div>
+      </div>
+    </div>
+
+    <!-- TAB 2: SHIELD & CUSTOM HEADER -->
+    <div class="section" id="tab-shield">
+      <!-- OFFICE CUSTOM HEADER STUDIO -->
+      <div class="card">
+        <div class="card-title">
+          <span>Custom Header — Excel (.xlsx) &amp; Word (.docx)</span>
+          <label class="toggle-row" style="padding:0;font-size:11px;text-transform:none;letter-spacing:0;">
+            <input type="checkbox" id="chkHeaderEnabled" onchange="onHeaderChanged()" />
+            <span>Bật chèn Header</span>
+          </label>
+        </div>
+
+        <div class="row" style="margin-bottom:8px;">
+          <label class="toggle-row" style="flex:1">
+            <input type="checkbox" id="chkHeaderExcel" onchange="onHeaderChanged()" />
+            <span>Áp dụng Excel (.xlsx)</span>
+          </label>
+          <label class="toggle-row" style="flex:1">
+            <input type="checkbox" id="chkHeaderWord" onchange="onHeaderChanged()" />
+            <span>Áp dụng Word (.docx)</span>
+          </label>
+          <label class="toggle-row">
+            <input type="checkbox" id="chkHeaderBold" onchange="onHeaderChanged()" />
+            <span>In đậm</span>
+          </label>
+        </div>
+
+        <div class="grid-3" style="margin-bottom:8px;">
+          <div>
+            <div class="muted-note" style="margin-bottom:3px;">Header Trái (Left)</div>
+            <input type="text" id="txtHeaderLeft" placeholder="{FILE}" oninput="updateHeaderPreview()" onchange="onHeaderChanged()" />
+          </div>
+          <div>
+            <div class="muted-note" style="margin-bottom:3px;">Header Giữa (Center)</div>
+            <input type="text" id="txtHeaderCenter" placeholder="Tên dự án / Công ty" oninput="updateHeaderPreview()" onchange="onHeaderChanged()" />
+          </div>
+          <div>
+            <div class="muted-note" style="margin-bottom:3px;">Header Phải (Right)</div>
+            <input type="text" id="txtHeaderRight" placeholder="{DATE} · {PAGE}/{PAGES}" oninput="updateHeaderPreview()" onchange="onHeaderChanged()" />
+          </div>
+        </div>
+
+        <div class="grid-3" style="margin-bottom:6px;">
+          <div>
+            <div class="muted-note" style="margin-bottom:3px;">Font</div>
+            <input type="text" id="txtHeaderFont" value="Arial" onchange="onHeaderChanged()" />
+          </div>
+          <div>
+            <div class="muted-note" style="margin-bottom:3px;">Cỡ chữ (pt)</div>
+            <input type="number" id="numHeaderSize" min="6" max="24" value="9" onchange="onHeaderChanged()" />
+          </div>
+          <div>
+            <div class="muted-note" style="margin-bottom:3px;">Màu chữ</div>
+            <input type="color" id="colHeaderColor" value="#555555" onchange="onHeaderChanged()" />
+          </div>
+        </div>
+        <div class="muted-note">Biến hỗ trợ: <code>{FILE}</code> (tên file), <code>{DATE}</code> (ngày), <code>{PAGE}</code> / <code>{PAGES}</code> (số trang).</div>
+
+        <div class="hdr-preview-paper" id="hdrPreviewBox">
+          <div id="hdrPrevL" style="text-align:left;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;"></div>
+          <div id="hdrPrevC" style="text-align:center;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;"></div>
+          <div id="hdrPrevR" style="text-align:right;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;"></div>
+        </div>
+      </div>
+
+      <!-- TITLE-BLOCK SHIELD (CAD) -->
+      <div class="card">
+        <div class="card-title">
+          <span>Title-Block Shield — Bảo Toàn Khung Tên CAD</span>
+          <button class="btn btn-sm btn-ghost" onclick="send('clearShieldRegions')">Reset Shield</button>
+        </div>
+        <label class="toggle-row">
+          <input type="checkbox" id="chkShieldEnabled" onchange="syncSettings()" />
+          <span>Tự động phát hiện &amp; khóa toàn bộ khung tên (Block + Exploded Corner)</span>
+        </label>
+        <label class="toggle-row">
+          <input type="checkbox" id="chkShieldRed" onchange="syncSettings()" />
+          <span>Ngoại lệ 1: Cho phép dịch dòng chữ màu ĐỎ bên trong khung tên</span>
+        </label>
+        <label class="toggle-row">
+          <input type="checkbox" id="chkShieldDiff" onchange="syncSettings()" />
+          <span>Ngoại lệ 2: Cho phép dịch tiêu đề khác nhau giữa các bản vẽ</span>
+        </label>
+        <label class="toggle-row">
+          <input type="checkbox" id="chkShieldLargest" onchange="syncSettings()" />
+          <span>Ngoại lệ 3: Cho phép dịch chữ cỡ lớn nhất trong khung tên</span>
+        </label>
+
+        <div class="row" style="margin-top:8px;">
+          <input type="text" id="txtLockKeyword" placeholder="Khóa theo chữ mẫu (VD: GCL PALATIAL, LE NHAT CUONG)..." style="flex:1" />
+          <button class="btn btn-sm btn-gold" onclick="lockKeywordAction()">Lock Cluster</button>
+        </div>
+
+        <div style="margin-top:9px;">
+          <div style="display:flex;justify-content:space-between;font-size:10.5px;color:var(--muted);margin-bottom:4px;">
+            <span>Minimap bản vẽ — Kéo chuột khoanh vùng để khóa thêm:</span>
+            <span id="shieldSummaryTxt" style="color:var(--hg-gold);">0 shielded</span>
+          </div>
+          <canvas id="shieldCanvas" width="560" height="210" style="width:100%;height:170px;background:#1A191D;border:1px solid var(--hg-border);border-radius:8px;cursor:crosshair;display:block;"></canvas>
+        </div>
+        <div id="titleBlockPreviewList" style="max-height:145px;overflow-y:auto;margin-top:7px;"></div>
+      </div>
+
+      <!-- EXCLUDE LAYERS & GUARDRAILS -->
+      <div class="card">
+        <div class="card-title">
+          <span>Exclude Layers (<span id="exLayerCount">0</span>) &amp; Technical Guardrails</span>
+          <div class="row">
+            <button class="btn btn-sm" onclick="quickExcludePreset()">Quick Exclude</button>
+            <button class="btn btn-sm btn-ghost" onclick="clearLayerExcludes()">Clear</button>
+          </div>
+        </div>
+        <input type="text" id="layerSearch" placeholder="Filter CAD layers..." oninput="renderLayers()" style="margin-bottom:7px;" />
+        <div class="layer-grid" id="layersGrid"><div class="muted-note">Scan bản vẽ để liệt kê Layers.</div></div>
+
+        <div style="margin-top:9px;">
+          <label class="toggle-row">
+            <input type="checkbox" id="chkRegex" onchange="syncSettings()" />
+            <span>Khóa mã kỹ thuật (Ø12@200, C30, HRB400, DN100, ±0.000) thành [[KEEP_xx]]</span>
+          </label>
+          <div class="muted-note" style="margin:6px 0 3px;">Do-Not-Translate terms (ngăn cách dấu phẩy):</div>
+          <textarea id="txtDoNotTranslate" rows="2" onchange="syncSettings()"></textarea>
+        </div>
+
+        <div class="grid-2" style="margin-top:8px;">
+          <div>
+            <div class="muted-note" style="margin-bottom:3px;">Chế độ xuất CAD</div>
+            <select id="selOutputMode" onchange="syncSettings()">
+              <option value="bilingual_layer">Song ngữ Layer (LES_TRANSLATION)</option>
+              <option value="replace">Thay thế trực tiếp (Replace)</option>
+              <option value="bilingual_inline">Song ngữ cùng dòng (Gốc / Dịch)</option>
+            </select>
+          </div>
+          <div style="display:flex;flex-direction:column;justify-content:flex-end;">
+            <label class="toggle-row"><input type="checkbox" id="chkUnicode" onchange="syncSettings()" /><span>Fix Font Arial Unicode</span></label>
+            <label class="toggle-row"><input type="checkbox" id="chkScale" onchange="syncSettings()" /><span>Auto-scale Width Factor</span></label>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- TAB 3: REVIEW, LAYOUT AUDIT & PROMPT -->
+    <div class="section" id="tab-review">
+      <div class="card">
+        <div class="card-title">
+          <span>Kiểm Tra Giao Diện &amp; Độ Vừa Khung (Layout Beautifier)</span>
+          <div class="row">
+            <button class="btn btn-sm" onclick="send('runLayoutAudit')">Audit Layout</button>
+            <button class="btn btn-sm btn-gold" id="btnAiShorten" onclick="send('aiFixOverflows')">AI Rút Gọn Overflow</button>
+          </div>
+        </div>
+        <div class="row" id="layoutSummaryRow" style="font-size:11.5px;color:var(--hg-text-soft);">
+          <span>Chưa kiểm tra layout. Bấm "Audit Layout" sau khi dịch để đo tỉ lệ co chữ &amp; câu bị tràn khung.</span>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-title">
+          <span>Ngôn Ngữ &amp; Chuyên Ngành AI</span>
+          <button class="btn btn-sm btn-ghost" onclick="togglePromptEditor()">Prompt nâng cao</button>
+        </div>
+        <div class="grid-2" style="margin-bottom:8px;">
+          <input type="text" id="txtSourceLang" placeholder="Ngôn ngữ nguồn" onchange="syncSettings()" />
+          <input type="text" id="txtTargetLang" placeholder="Ngôn ngữ đích" onchange="syncSettings()" />
+        </div>
+        <div class="row" id="presetChips" style="margin-bottom:8px;">
+          <div class="preset-chip" data-preset="Structural" onclick="pickPreset('Structural')">Kết cấu</div>
+          <div class="preset-chip" data-preset="Architectural" onclick="pickPreset('Architectural')">Kiến trúc</div>
+          <div class="preset-chip" data-preset="MEP" onclick="pickPreset('MEP')">MEP / HVAC</div>
+          <div class="preset-chip" data-preset="Mechanical" onclick="pickPreset('Mechanical')">Cơ khí</div>
+          <div class="preset-chip" data-preset="Infrastructure" onclick="pickPreset('Infrastructure')">Hạ tầng</div>
+        </div>
+        <div id="promptAdvancedBox" style="display:none;border-top:1px solid var(--hg-border);padding-top:8px;">
+          <div class="muted-note" style="margin-bottom:3px;">Yêu cầu kỹ sư:</div>
+          <textarea id="txtUserPrompt" rows="2" onchange="syncSettings()" style="margin-bottom:6px;"></textarea>
+          <div class="muted-note" style="margin-bottom:3px;">System Prompt bảo toàn:</div>
+          <textarea id="txtSystemPrompt" rows="5" onchange="syncSettings()" style="margin-bottom:6px;"></textarea>
+          <button class="btn btn-sm btn-danger" onclick="send('clearTm')">Xóa Translation Memory</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="row" style="margin-bottom:8px;">
+          <input type="text" id="revSearch" placeholder="Tìm chữ gốc hoặc bản dịch..." oninput="renderReview()" style="flex:1" />
+          <select id="revFilter" onchange="renderReview()" style="width:140px">
+            <option value="all">Tất cả</option>
+            <option value="pending">Chưa dịch</option>
+            <option value="translated">Đã dịch / TM</option>
+            <option value="overflow">Tràn khung</option>
+            <option value="error">Cảnh báo token</option>
+          </select>
+        </div>
+        <div id="reviewList"><div class="muted-note">Chưa có dữ liệu dịch.</div></div>
+      </div>
+    </div>
+
+    <!-- TAB 4: CAD PRINT PDF STUDIO -->
+    <div class="section" id="tab-print">
+      <div class="card">
+        <div class="card-title"><span>In Bản Vẽ DWG Sang PDF Chuẩn Khung (AutoCAD Plot Engine)</span></div>
+
+        <div class="grid-2" style="margin-bottom:8px;">
+          <div>
+            <div class="muted-note" style="margin-bottom:3px;">Khổ giấy (ISO Paper Size)</div>
+            <select id="selPaperSize" onchange="syncSettings()">
+              <option value="A0">A0 (1189 × 841 mm)</option>
+              <option value="A1">A1 (841 × 594 mm)</option>
+              <option value="A2">A2 (594 × 420 mm)</option>
+              <option value="A3">A3 (420 × 297 mm)</option>
+              <option value="A4">A4 (297 × 210 mm)</option>
+            </select>
+          </div>
+          <div>
+            <div class="muted-note" style="margin-bottom:3px;">Hướng giấy</div>
+            <select id="selOrientation" onchange="syncSettings()">
+              <option value="Landscape">Ngang (Landscape)</option>
+              <option value="Portrait">Dọc (Portrait)</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="grid-2" style="margin-bottom:8px;">
+          <div>
+            <div class="muted-note" style="margin-bottom:3px;">Màu nét in (Plot Style CTB)</div>
+            <select id="selColorMode" onchange="syncSettings()">
+              <option value="Color">Đa sắc — Full Color (acad.ctb)</option>
+              <option value="Monochrome">Đơn sắc — Đen trắng (monochrome.ctb)</option>
+              <option value="Grayscale">Thang xám (grayscale.ctb)</option>
+            </select>
+          </div>
+          <div>
+            <div class="muted-note" style="margin-bottom:3px;">Chất lượng xuất PDF</div>
+            <select id="selPrintQuality" onchange="syncSettings()">
+              <option value="Draft">Draft (150 DPI)</option>
+              <option value="Standard">Standard (300 DPI)</option>
+              <option value="High">High (600 DPI — Khuyên dùng)</option>
+              <option value="Presentation">Presentation (1200 DPI)</option>
+            </select>
+          </div>
+        </div>
+
+        <div style="margin-bottom:8px;">
+          <div class="muted-note" style="margin-bottom:3px;">Vùng in (Khớp khung bản vẽ đang hiển thị)</div>
+          <select id="selPlotArea" onchange="syncSettings()">
+            <option value="Extents">Khớp toàn bộ khung bản vẽ (Zoom Extents)</option>
+            <option value="Layout">Theo khổ khung tên Paper Space (Layout)</option>
+            <option value="Display">Theo vùng hiển thị hiện tại (Display)</option>
+            <option value="Limits">Theo giới hạn bản vẽ (Limits)</option>
+          </select>
+        </div>
+
+        <div class="row" style="margin-bottom:10px;">
+          <label class="toggle-row" style="flex:1">
+            <input type="checkbox" id="chkFitPaper" onchange="syncSettings()" />
+            <span>Fit vừa khít khổ giấy</span>
+          </label>
+          <label class="toggle-row" style="flex:1">
+            <input type="checkbox" id="chkCenterPlot" onchange="syncSettings()" />
+            <span>Căn giữa khung (Center Plot)</span>
+          </label>
+        </div>
+
+        <button class="btn btn-gold hero-btn" onclick="printAllDwgs()">
+          &#128424; In PDF Toàn Bộ Bản Vẽ .DWG Đang Mở
+        </button>
+        <div class="muted-note">Nếu bản vẽ đã được Export sang thư mục đích, công cụ sẽ tự động in bản đã dịch mới nhất.</div>
+      </div>
+
+      <div class="card">
+        <div class="card-title"><span>Danh Sách File DWG &amp; PDF Đã Xuất</span></div>
+        <div id="printJobsList"><div class="muted-note">Chưa có file .DWG / .DXF trong hàng đợi.</div></div>
+        <div id="recentPdfsBox" style="margin-top:8px;"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ACTIVITY LOG -->
+  <div class="log-drawer">
+    <div class="log-bar">
+      <span>Activity Log</span>
+      <button class="btn btn-sm btn-ghost" id="btnToggleLog" onclick="toggleLogHeight()" style="padding:1px 7px;font-size:10px;">Expand</button>
+    </div>
+    <div class="logs" id="logsBox"></div>
+  </div>
+</div>
+
+<script>
+  let state = {
+    version: '2.0.0',
+    updateInfo: {},
+    converter: null,
+    settings: {},
+    tmCount: 0,
+    jobs: [],
+    discoveredLayers: [],
+    uniqueItems: [],
+    totalOccurrences: 0,
+    translatedCount: 0,
+    cachedCount: 0,
+    warningCount: 0,
+    autoQueueRunning: false,
+    fullPipelineRunning: false,
+    currentBatchIndex: 0,
+    totalBatches: 0,
+    shield: {},
+    layoutAudit: null,
+    recentPdfs: [],
+    logs: []
+  };
+
+  let dragBox = null;
+
+  document.querySelectorAll('.tab').forEach(t => {
+    t.addEventListener('click', () => {
+      document.querySelectorAll('.tab').forEach(x => x.classList.remove('active'));
+      document.querySelectorAll('.section').forEach(x => x.classList.remove('active'));
+      t.classList.add('active');
+      document.getElementById('tab-' + t.dataset.tab).classList.add('active');
+      if (t.dataset.tab === 'shield') drawShieldMinimap(state.shield || {});
+    });
+  });
+
+  function send(action, extra) {
+    if (window.chrome && window.chrome.webview) {
+      window.chrome.webview.postMessage(Object.assign({ action: action }, extra || {}));
+    }
+  }
+
+  function toggleLogHeight() {
+    const box = document.getElementById('logsBox');
+    const btn = document.getElementById('btnToggleLog');
+    const exp = box.classList.toggle('expanded');
+    btn.textContent = exp ? 'Collapse' : 'Expand';
+  }
+
+  function togglePromptEditor() {
+    const box = document.getElementById('promptAdvancedBox');
+    box.style.display = (box.style.display === 'none') ? 'block' : 'none';
+  }
+
+  function collectHeaderSettings() {
+    return {
+      Enabled: document.getElementById('chkHeaderEnabled').checked,
+      ApplyExcel: document.getElementById('chkHeaderExcel').checked,
+      ApplyWord: document.getElementById('chkHeaderWord').checked,
+      Bold: document.getElementById('chkHeaderBold').checked,
+      LeftText: document.getElementById('txtHeaderLeft').value,
+      CenterText: document.getElementById('txtHeaderCenter').value,
+      RightText: document.getElementById('txtHeaderRight').value,
+      FontName: document.getElementById('txtHeaderFont').value || 'Arial',
+      FontSize: parseInt(document.getElementById('numHeaderSize').value || '9', 10),
+      ColorHex: document.getElementById('colHeaderColor').value || '#555555'
+    };
+  }
+
+  function collectPrintOptions() {
+    return {
+      PaperSize: document.getElementById('selPaperSize').value,
+      Orientation: document.getElementById('selOrientation').value,
+      ColorMode: document.getElementById('selColorMode').value,
+      Quality: document.getElementById('selPrintQuality').value,
+      PlotArea: document.getElementById('selPlotArea').value,
+      FitToPaper: document.getElementById('chkFitPaper').checked,
+      CenterPlot: document.getElementById('chkCenterPlot').checked,
+      OutputPdfPath: ''
+    };
+  }
+
+  function collectSettings() {
+    return Object.assign({}, state.settings || {}, {
+      SourceLang: document.getElementById('txtSourceLang').value,
+      TargetLang: document.getElementById('txtTargetLang').value,
+      UserPrompt: document.getElementById('txtUserPrompt').value,
+      SystemPrompt: document.getElementById('txtSystemPrompt').value,
+      DoNotTranslateList: document.getElementById('txtDoNotTranslate').value,
+      OutputMode: document.getElementById('selOutputMode').value,
+      OutputDir: document.getElementById('outDirInput').value,
+      ExcludeRegexEnabled: document.getElementById('chkRegex').checked,
+      FixUnicodeFont: document.getElementById('chkUnicode').checked,
+      AutoScaleWidth: document.getElementById('chkScale').checked,
+      AutoExportAfterTranslate: document.getElementById('chkAutoExport').checked,
+      AutoBeautifyLayout: document.getElementById('chkAutoBeautify').checked,
+      TitleBlockShieldEnabled: document.getElementById('chkShieldEnabled').checked,
+      ShieldAllowRedText: document.getElementById('chkShieldRed').checked,
+      ShieldAllowLargestText: document.getElementById('chkShieldLargest').checked,
+      ShieldAllowCrossFileDiff: document.getElementById('chkShieldDiff').checked,
+      OfficeHeader: collectHeaderSettings(),
+      PrintOptions: collectPrintOptions()
+    });
+  }
+
+  function syncSettings() {
+    state.settings = collectSettings();
+    send('saveSettings', { settings: state.settings });
+  }
+
+  function onHeaderChanged() {
+    updateHeaderPreview();
+    syncSettings();
+  }
+
+  function updateHeaderPreview() {
+    const h = collectHeaderSettings();
+    const today = new Date().toISOString().slice(0, 10);
+    const fmt = (txt) => (txt || '')
+      .replace(/\{FILE\}/gi, 'Structural_Report')
+      .replace(/\{DATE\}/gi, today)
+      .replace(/\{PAGE\}/gi, '1')
+      .replace(/\{PAGES\}/gi, '12');
+    const box = document.getElementById('hdrPreviewBox');
+    box.style.fontFamily = h.FontName || 'Arial';
+    box.style.fontSize = Math.max(9, Math.min(14, h.FontSize || 9)) + 'px';
+    box.style.color = h.ColorHex || '#555555';
+    box.style.fontWeight = h.Bold ? '700' : '400';
+    box.style.opacity = h.Enabled ? '1' : '0.45';
+    document.getElementById('hdrPrevL').textContent = fmt(h.LeftText) || '—';
+    document.getElementById('hdrPrevC').textContent = fmt(h.CenterText) || '—';
+    document.getElementById('hdrPrevR').textContent = fmt(h.RightText) || '—';
+  }
+
+  function sendWithSettings(action) {
+    state.settings = collectSettings();
+    send(action, { settings: state.settings });
+  }
+
+  function toggleFullAuto() {
+    if (state.autoQueueRunning || state.fullPipelineRunning) send('pauseQueue');
+    else sendWithSettings('runFullAuto');
+  }
+
+  function handleUpdateClick() {
+    const u = state.updateInfo || {};
+    if (u.HasUpdate && u.DownloadUrl) send('applyUpdate');
+    else send('checkUpdate');
+  }
+
+  function pickPreset(name) {
+    if (!state.settings) state.settings = {};
+    state.settings.DomainPreset = name;
+    renderPresets();
+    syncSettings();
+  }
+
+  function quickExcludePreset() {
+    const patterns = ['GRID', 'AXIS', 'DIM', 'DEFPOINTS', 'TITLE', 'FRAME', 'BORDER', 'HATCH'];
+    const cur = new Set((state.settings.ExcludeLayers || []).map(x => x.toUpperCase()));
+    (state.discoveredLayers || []).forEach(l => {
+      const up = l.toUpperCase();
+      if (patterns.some(p => up.includes(p))) cur.add(up);
+    });
+    state.settings.ExcludeLayers = (state.discoveredLayers || []).filter(l => cur.has(l.toUpperCase()));
+    renderLayers();
+    syncSettings();
+  }
+
+  function clearLayerExcludes() {
+    state.settings.ExcludeLayers = [];
+    renderLayers();
+    syncSettings();
+  }
+
+  document.getElementById('layersGrid').addEventListener('change', e => {
+    const cb = e.target;
+    if (!cb || cb.type !== 'checkbox' || cb.dataset.layerIdx === undefined) return;
+    const layer = (state.discoveredLayers || [])[parseInt(cb.dataset.layerIdx, 10)];
+    if (layer !== undefined) {
+      const list = (state.settings && state.settings.ExcludeLayers) ? state.settings.ExcludeLayers.slice() : [];
+      const filtered = list.filter(x => x.toLowerCase() !== layer.toLowerCase());
+      if (cb.checked) filtered.push(layer);
+      state.settings.ExcludeLayers = filtered;
+      renderLayers();
+      syncSettings();
+    }
+  });
+
+  function lockKeywordAction() {
+    const inp = document.getElementById('txtLockKeyword');
+    const q = (inp.value || '').trim();
+    if (!q) return;
+    send('lockByKeyword', { query: q });
+    inp.value = '';
+  }
+
+  function printAllDwgs() {
+    send('printPdf', { printOptions: collectPrintOptions(), settings: collectSettings() });
+  }
+
+  function printSingleDwg(fileId) {
+    send('printPdf', { fileId: fileId, printOptions: collectPrintOptions(), settings: collectSettings() });
+  }
+
+  function renderPresets() {
+    const active = (state.settings && state.settings.DomainPreset) || 'Structural';
+    document.querySelectorAll('.preset-chip').forEach(c => c.classList.toggle('active', c.dataset.preset === active));
+  }
+
+  function renderLayers() {
+    const box = document.getElementById('layersGrid');
+    const prev = box.scrollTop;
+    const layers = state.discoveredLayers || [];
+    const exList = (state.settings && state.settings.ExcludeLayers) || [];
+    document.getElementById('exLayerCount').textContent = exList.length;
+
+    if (layers.length === 0) {
+      box.innerHTML = '<div class="muted-note">Scan bản vẽ để liệt kê Layers.</div>';
+      return;
+    }
+    const q = (document.getElementById('layerSearch').value || '').toLowerCase();
+    const ex = new Set(exList.map(x => x.toLowerCase()));
+    box.innerHTML = layers
+      .map((l, idx) => ({ l, idx }))
+      .filter(it => !q || it.l.toLowerCase().includes(q))
+      .map(it => {
+        const isEx = ex.has(it.l.toLowerCase());
+        return `<label class="layer-chip ${isEx ? 'excluded' : ''}"><input type="checkbox" data-layer-idx="${it.idx}" ${isEx ? 'checked' : ''} /><span>${esc(it.l)}</span></label>`;
+      }).join('');
+    box.scrollTop = prev;
+  }
+
+  function renderJobs() {
+    const box = document.getElementById('jobsList');
+    const printBox = document.getElementById('printJobsList');
+    const jobs = state.jobs || [];
+    if (jobs.length === 0) {
+      box.innerHTML = '<div class="muted-note">Kéo thả .DWG / .DXF / .XLSX / .DOCX vào đây hoặc bấm "+ Add Files".</div>';
+      printBox.innerHTML = '<div class="muted-note">Chưa có file .DWG / .DXF trong hàng đợi.</div>';
+      return;
+    }
+
+    box.innerHTML = jobs.map(j => {
+      const ext = (j.Extension || '').replace('.', '').toUpperCase() || 'FILE';
+      const isCad = (ext === 'DWG' || ext === 'DXF');
+      return `
+        <div class="job-item st-${escAttr(j.Status)}">
+          <span class="ext-badge">${esc(ext)}</span>
+          <div style="min-width:0;flex:1;">
+            <div class="job-name" title="${escAttr(j.FileName)}">${esc(j.FileName)}</div>
+            <div class="job-meta">${esc(j.StageMessage || '')}</div>
+          </div>
+          ${isCad ? `<button class="btn btn-sm btn-ghost" onclick="printSingleDwg('${escAttr(j.Id)}')" title="In PDF bản vẽ này">PDF</button>` : ''}
+          <span class="badge b-${escAttr(j.Status)}">${esc(j.Status)}</span>
+        </div>`;
+    }).join('');
+
+    const cadJobs = jobs.filter(j => {
+      const e = (j.Extension || '').toLowerCase();
+      return e === '.dwg' || e === '.dxf';
+    });
+    printBox.innerHTML = cadJobs.length === 0
+      ? '<div class="muted-note">Chưa có file .DWG / .DXF trong hàng đợi.</div>'
+      : cadJobs.map(j => `
+        <div class="job-item st-${escAttr(j.Status)}">
+          <span class="ext-badge">${esc((j.Extension || '').replace('.', '').toUpperCase())}</span>
+          <div style="min-width:0;flex:1;">
+            <div class="job-name">${esc(j.FileName)}</div>
+            <div class="job-meta">${esc(j.OutputPath ? ('Bản dịch: ' + j.OutputPath) : ('Bản gốc: ' + j.Path))}</div>
+          </div>
+          <button class="btn btn-sm btn-gold" onclick="printSingleDwg('${escAttr(j.Id)}')">In PDF</button>
+        </div>`).join('');
+  }
+
+  function renderLayoutAudit() {
+    const la = state.layoutAudit;
+    const sumEl = document.getElementById('layoutSummaryRow');
+    const btnShort = document.getElementById('btnAiShorten');
+    if (!la || !la.TotalChecked) {
+      sumEl.innerHTML = '<span>Chưa kiểm tra layout. Bấm "Audit Layout" sau khi dịch để đo tỉ lệ co chữ &amp; câu bị tràn khung.</span>';
+      btnShort.disabled = false;
+      return;
+    }
+    sumEl.innerHTML = `
+      <span class="badge b-done">Vừa khung: ${la.OkCount}</span>
+      <span class="badge b-tight">Co Width: ${la.TightCount}</span>
+      <span class="badge b-overflow">Tràn khung (&gt;1.38x): ${la.OverflowCount}</span>
+      <span class="muted-note">(${la.AutoAdjustedCount} mục đã tự tính hệ số co)</span>`;
+  }
+
+  function renderReview() {
+    const box = document.getElementById('reviewList');
+    const items = state.uniqueItems || [];
+    document.getElementById('revCount').textContent = items.length;
+    if (items.length === 0) {
+      box.innerHTML = '<div class="muted-note">Chưa có dữ liệu dịch.</div>';
+      return;
+    }
+    const overflowSet = new Set();
+    if (state.layoutAudit && state.layoutAudit.Issues) {
+      state.layoutAudit.Issues.forEach(x => { if (x.Severity === 'overflow') overflowSet.add(x.UniqueItemId); });
+    }
+    const q = (document.getElementById('revSearch').value || '').toLowerCase();
+    const flt = document.getElementById('revFilter').value;
+    const filtered = items.filter(it => {
+      if (flt === 'pending' && it.Status !== 'pending') return false;
+      if (flt === 'translated' && !['translated','cached','edited'].includes(it.Status)) return false;
+      if (flt === 'error' && it.Status !== 'error') return false;
+      if (flt === 'overflow' && !overflowSet.has(it.Id)) return false;
+      if (q && !it.SourceProtected.toLowerCase().includes(q) && !(it.TranslatedProtected || '').toLowerCase().includes(q)) return false;
+      return true;
+    });
+
+    const capped = filtered.slice(0, 220);
+    box.innerHTML = capped.map(it => {
+      const isOv = overflowSet.has(it.Id);
+      return `
+        <div class="review-row">
+          <div class="review-head">
+            <span><span class="review-id">${esc(it.Id)}</span> · x${it.OccurrencesCount} · [${esc((it.SampleLayers || []).join(', '))}]</span>
+            <div class="row" style="gap:4px;">
+              ${isOv ? '<span class="badge b-overflow">overflow</span>' : ''}
+              <span class="badge b-${escAttr(it.Status)}">${esc(it.Status)}</span>
+            </div>
+          </div>
+          <div class="review-src">${esc(it.SourceProtected)}</div>
+          ${it.Warning ? `<div style="color:var(--hg-red);font-size:11px;margin-bottom:4px;">Warning: ${esc(it.Warning)}</div>` : ''}
+          <input type="text" value="${escAttr(it.TranslatedProtected || '')}" placeholder="Nhập hoặc chờ AI dịch..."
+                 onchange="send('updateTranslation', { id: '${escAttr(it.Id)}', value: this.value })" />
+        </div>`;
+    }).join('') + (filtered.length > 220 ? `<div class="muted-note">Hiển thị 220/${filtered.length} mục.</div>` : '');
+  }
+
+  function renderShieldPanel(sh) {
+    const shCnt = (sh && sh.shieldedCount) || 0;
+    const exCnt = (sh && sh.exceptionCount) || 0;
+    const sumEl = document.getElementById('shieldSummaryTxt');
+    if (sumEl) sumEl.textContent = `${shCnt} shielded · ${exCnt} exceptions`;
+    drawShieldMinimap(sh || {});
+
+    const box = document.getElementById('titleBlockPreviewList');
+    const rows = (sh && sh.titleBlockPreview) || [];
+    if (rows.length === 0) {
+      box.innerHTML = '<div class="muted-note">Scan bản vẽ để nhận diện khung tên tự động.</div>';
+      return;
+    }
+    box.innerHTML = rows.slice(0, 50).map(r => {
+      const isAllowed = (r.status === 'exception');
+      return `
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:4px 7px;background:var(--hg-surface-recessed);border:1px solid var(--hg-border);border-radius:6px;margin-bottom:4px;">
+          <div style="min-width:0;flex:1;">
+            <div style="font-size:11.5px;color:${escAttr(r.colorHex || '#EEE8DF')};overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${esc(r.display || r.rawText)}</div>
+            <div style="font-size:10px;color:var(--hg-muted);">${esc(r.reason || '')}</div>
+          </div>
+          <button class="btn btn-sm ${isAllowed ? 'btn-emerald' : 'btn-ghost'}"
+                  onclick="send('toggleShieldText', { rawText: '${escJs(r.rawText)}', allow: ${!isAllowed} })">
+            ${isAllowed ? 'Translating' : 'Locked'}
+          </button>
+        </div>`;
+    }).join('');
+  }
+
+  function drawShieldMinimap(sh) {
+    const canvas = document.getElementById('shieldCanvas');
+    if (!canvas) return;
+    const ctx = canvas.getContext('2d');
+    const W = canvas.width, H = canvas.height;
+    ctx.clearRect(0, 0, W, H);
+    ctx.fillStyle = '#1A191D';
+    ctx.fillRect(0, 0, W, H);
+
+    ctx.strokeStyle = 'rgba(238,232,223,0.06)';
+    ctx.lineWidth = 1;
+    for (let x = 56; x < W; x += 56) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, H); ctx.stroke(); }
+    for (let y = 42; y < H; y += 42) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke(); }
+
+    const pts = (sh && sh.minimapPoints) || [];
+    for (let i = 0; i < pts.length; i++) {
+      const p = pts[i];
+      const cx = p.Nx * W;
+      const cy = (1.0 - p.Ny) * H;
+      ctx.fillStyle = p.Status === 'shielded' ? '#64748b' : (p.Status === 'exception' ? '#E6CB96' : '#4ADE80');
+      ctx.fillRect(cx - 2, cy - 2, 4, 4);
+    }
+
+    const drawBox = (r, color, fill) => {
+      const x = r.MinX * W, y = (1.0 - r.MaxY) * H, w = (r.MaxX - r.MinX) * W, h = (r.MaxY - r.MinY) * H;
+      ctx.fillStyle = fill; ctx.fillRect(x, y, w, h);
+      ctx.strokeStyle = color; ctx.lineWidth = 1.5; ctx.strokeRect(x, y, w, h);
+    };
+    ((sh && sh.autoRegions) || []).forEach(r => drawBox(r, '#D5B477', 'rgba(213,180,119,0.12)'));
+    ((sh && sh.userRegions) || []).forEach(r => drawBox(r, '#F87171', 'rgba(248,113,113,0.14)'));
+    if (dragBox) {
+      ctx.strokeStyle = '#E6CB96'; ctx.setLineDash([4, 3]);
+      ctx.strokeRect(dragBox.x0, dragBox.y0, dragBox.x1 - dragBox.x0, dragBox.y1 - dragBox.y0);
+      ctx.setLineDash([]);
+    }
+  }
+
+  (function wireShieldCanvas() {
+    const cv = document.getElementById('shieldCanvas');
+    if (!cv) return;
+    const rel = ev => {
+      const r = cv.getBoundingClientRect();
+      return { x: (ev.clientX - r.left) * (cv.width / r.width), y: (ev.clientY - r.top) * (cv.height / r.height) };
+    };
+    cv.addEventListener('mousedown', ev => { const p = rel(ev); dragBox = { x0: p.x, y0: p.y, x1: p.x, y1: p.y }; });
+    cv.addEventListener('mousemove', ev => { if (!dragBox) return; const p = rel(ev); dragBox.x1 = p.x; dragBox.y1 = p.y; drawShieldMinimap(state.shield || {}); });
+    window.addEventListener('mouseup', () => {
+      if (!dragBox) return;
+      const W = cv.width, H = cv.height;
+      const minX = Math.max(0, Math.min(dragBox.x0, dragBox.x1) / W);
+      const maxX = Math.min(1, Math.max(dragBox.x0, dragBox.x1) / W);
+      const minY = Math.max(0, 1.0 - Math.max(dragBox.y0, dragBox.y1) / H);
+      const maxY = Math.min(1, 1.0 - Math.min(dragBox.y0, dragBox.y1) / H);
+      dragBox = null;
+      if (maxX - minX >= 0.02 && maxY - minY >= 0.02) {
+        send('addShieldRegion', { minX, minY, maxX, maxY });
+      } else {
+        drawShieldMinimap(state.shield || {});
+      }
+    });
+  })();
+
+  function renderRecentPdfs(pdfs) {
+    const box = document.getElementById('recentPdfsBox');
+    if (!pdfs || pdfs.length === 0) { box.innerHTML = ''; return; }
+    box.innerHTML = '<div class="muted-note" style="margin-bottom:4px;">PDF vừa xuất:</div>' +
+      pdfs.map(p => `
+        <div class="job-item ${p.Success ? 'st-done' : 'st-error'}">
+          <div style="min-width:0;flex:1;">
+            <div class="job-name">${esc(p.FileName)}</div>
+            <div class="job-meta">${esc(p.Success ? p.PdfPath : p.Message)}</div>
+          </div>
+          ${p.Success ? `<button class="btn btn-sm btn-emerald" onclick="send('openPath', { path: '${escJs(p.PdfPath)}' })">Mở PDF</button>` : '<span class="badge b-error">Failed</span>'}
+        </div>`).join('');
+  }
+
+  function applyState(s) {
+    state = s;
+    const convDot = document.getElementById('convDot');
+    const okConv = s.converter && s.converter.Kind !== 'none';
+    document.getElementById('convText').textContent = s.converter ? s.converter.DisplayName : 'None';
+    convDot.classList.toggle('bad', !okConv);
+
+    const upd = s.updateInfo || {};
+    const btnUpd = document.getElementById('btnUpdate');
+    const updTxt = document.getElementById('updText');
+    if (upd.HasUpdate) {
+      btnUpd.classList.add('has-update');
+      updTxt.textContent = 'Update v' + upd.LatestVersion + ' Ready!';
+    } else {
+      btnUpd.classList.remove('has-update');
+      updTxt.textContent = upd.Checking ? 'Checking...' : ('v' + (s.version || '2.0.0') + ' · Update');
+    }
+
+    document.getElementById('tmBadge').textContent = 'TM: ' + (s.tmCount || 0);
+    document.getElementById('stFiles').textContent = (s.jobs || []).length;
+    document.getElementById('stOcc').textContent = s.totalOccurrences || 0;
+    const uniq = (s.uniqueItems || []).length;
+    const done = (s.translatedCount || 0) + (s.cachedCount || 0);
+    document.getElementById('stUnique').textContent = uniq;
+    document.getElementById('stDone').textContent = done;
+    document.getElementById('progressFill').style.width = (uniq > 0 ? Math.round((done * 100) / uniq) : 0) + '%';
+
+    const curIdx = (s.currentBatchIndex || 0) + 1;
+    const totB = s.totalBatches || 0;
+    document.getElementById('batchProgressLabel').textContent = totB > 0
+      ? `${Math.min(curIdx, totB)}/${totB}: ${s.currentBatchFileName || ''} (${s.currentBatchItemCount || 0})`
+      : '1 FILE = 1 BATCH';
+
+    const btnAuto = document.getElementById('btnAutoRun');
+    const isBusy = s.autoQueueRunning || s.fullPipelineRunning;
+    btnAuto.className = isBusy ? 'btn btn-running hero-btn' : 'btn btn-gold hero-btn';
+    btnAuto.innerHTML = isBusy
+      ? '&#9208; Pause Pipeline (Đang chạy tự động...)'
+      : '&#9654; Auto Run Pipeline (Scan &#8594; Dịch &#8594; Căn Lề &#8594; Xuất File)';
+
+    const cfg = s.settings || {};
+    setVal('txtSourceLang', cfg.SourceLang);
+    setVal('txtTargetLang', cfg.TargetLang);
+    setVal('txtUserPrompt', cfg.UserPrompt);
+    setVal('txtSystemPrompt', cfg.SystemPrompt);
+    setVal('txtDoNotTranslate', cfg.DoNotTranslateList);
+    setVal('selOutputMode', cfg.OutputMode || 'bilingual_layer');
+    setVal('outDirInput', cfg.OutputDir);
+    setChk('chkRegex', cfg.ExcludeRegexEnabled);
+    setChk('chkUnicode', cfg.FixUnicodeFont);
+    setChk('chkScale', cfg.AutoScaleWidth);
+    setChk('chkAutoExport', cfg.AutoExportAfterTranslate !== false);
+    setChk('chkAutoBeautify', cfg.AutoBeautifyLayout !== false);
+    setChk('chkShieldEnabled', cfg.TitleBlockShieldEnabled !== false);
+    setChk('chkShieldRed', cfg.ShieldAllowRedText !== false);
+    setChk('chkShieldLargest', !!cfg.ShieldAllowLargestText);
+    setChk('chkShieldDiff', cfg.ShieldAllowCrossFileDiff !== false);
+
+    const hdr = cfg.OfficeHeader || {};
+    setChk('chkHeaderEnabled', !!hdr.Enabled);
+    setChk('chkHeaderExcel', hdr.ApplyExcel !== false);
+    setChk('chkHeaderWord', hdr.ApplyWord !== false);
+    setChk('chkHeaderBold', !!hdr.Bold);
+    setVal('txtHeaderLeft', hdr.LeftText);
+    setVal('txtHeaderCenter', hdr.CenterText);
+    setVal('txtHeaderRight', hdr.RightText);
+    setVal('txtHeaderFont', hdr.FontName || 'Arial');
+    setVal('numHeaderSize', hdr.FontSize || 9);
+    setVal('colHeaderColor', hdr.ColorHex || '#555555');
+    updateHeaderPreview();
+
+    const po = cfg.PrintOptions || {};
+    setVal('selPaperSize', po.PaperSize || 'A3');
+    setVal('selOrientation', po.Orientation || 'Landscape');
+    setVal('selColorMode', po.ColorMode || 'Color');
+    setVal('selPrintQuality', po.Quality || 'High');
+    setVal('selPlotArea', po.PlotArea || 'Extents');
+    setChk('chkFitPaper', po.FitToPaper !== false);
+    setChk('chkCenterPlot', po.CenterPlot !== false);
+
+    renderPresets();
+    renderLayers();
+    renderJobs();
+    renderShieldPanel(s.shield || {});
+    renderLayoutAudit();
+    renderReview();
+    renderRecentPdfs(s.recentPdfs || []);
+
+    const logsBox = document.getElementById('logsBox');
+    logsBox.innerHTML = (s.logs || []).map(l => `<div class="log-line">${esc(l)}</div>`).join('');
+    logsBox.scrollTop = logsBox.scrollHeight;
+  }
+
+  function setVal(id, v) { const el = document.getElementById(id); if (el && document.activeElement !== el) el.value = v || ''; }
+  function setChk(id, v) { const el = document.getElementById(id); if (el) el.checked = !!v; }
+  function esc(s) { return String(s || '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
+  function escAttr(s) { return esc(s).replace(/'/g, '&#39;'); }
+  function escJs(s) { return String(s || '').replace(/\\/g, '\\\\').replace(/'/g, "\\'").replace(/\r?\n/g, '\\n'); }
+
+  if (window.chrome && window.chrome.webview) {
+    window.chrome.webview.addEventListener('message', e => { if (e && e.data) applyState(e.data); });
+    send('init');
+  }
+</script>
+</body>
+</html>
