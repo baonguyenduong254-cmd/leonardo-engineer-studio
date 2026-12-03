@@ -829,9 +829,14 @@ namespace LeonardoEngineerStudio
             string fontName = string.IsNullOrWhiteSpace(cfg.FontName) ? "Arial" : cfg.FontName.Trim();
             float fontSize = cfg.FontSize > 4 && cfg.FontSize < 72 ? cfg.FontSize : 9f;
             int rgbOle = ParseHexColorToOleRgb(cfg.ColorHex);
+            int accentOle = ParseHexColorToOleRgb(cfg.AccentHex ?? "#D5B477");
             string pos = (cfg.LogoPosition ?? "left").Trim().ToLowerInvariant();
             int mm = cfg.LogoHeightMm >= 4 && cfg.LogoHeightMm <= 50 ? cfg.LogoHeightMm : 14;
             float heightPt = mm * 2.83465f;
+
+            // Determine layout mode: 4Slot (default) or 3Slot
+            bool is4Slot = string.IsNullOrWhiteSpace(cfg.LayoutMode) || string.Equals(cfg.LayoutMode, "4Slot", StringComparison.OrdinalIgnoreCase);
+            int numCols = is4Slot ? 4 : 3;
 
             for (int s = 1; s <= secCount; s++)
             {
@@ -843,6 +848,9 @@ namespace LeonardoEngineerStudio
                 object tbl = null;
                 try
                 {
+                    // Get section name for {SHEET} placeholder (use section index as fallback)
+                    string sectionName = "Section " + s;
+
                     headers = ComGet(sec, "Headers");
                     hdr = ComCall(headers, "Item", 1);
                     try { ComSet(hdr, "LinkToPrevious", false); } catch { }
@@ -850,7 +858,7 @@ namespace LeonardoEngineerStudio
                     ComSet(rng, "Text", "");
 
                     tables = ComGet(rng, "Tables");
-                    tbl = ComCall(tables, "Add", rng, 1, 3);
+                    tbl = ComCall(tables, "Add", rng, 1, numCols);
                     try
                     {
                         object borders = ComGet(tbl, "Borders");
@@ -858,18 +866,35 @@ namespace LeonardoEngineerStudio
                         object bot = ComCall(borders, "Item", -3);
                         ComSet(bot, "LineStyle", 1);
                         ComSet(bot, "LineWidth", 6);
-                        ComSet(bot, "Color", ColorTranslator.ToOle(Color.FromArgb(213, 180, 119)));
+                        ComSet(bot, "Color", accentOle);
                         ReleaseCom(bot);
                         ReleaseCom(borders);
                     }
                     catch { }
 
-                    FillWordHeaderCell(tbl, 1, 0, cfg.LeftText, fileBase, dateStr, fontName, fontSize, cfg.Bold, rgbOle,
-                        pos == "left" ? logoPng : "", heightPt);
-                    FillWordHeaderCell(tbl, 2, 1, cfg.CenterText, fileBase, dateStr, fontName, fontSize, cfg.Bold, rgbOle,
-                        pos == "center" ? logoPng : "", heightPt);
-                    FillWordHeaderCell(tbl, 3, 2, cfg.RightText, fileBase, dateStr, fontName, fontSize, cfg.Bold, rgbOle,
-                        pos == "right" ? logoPng : "", heightPt);
+                    if (is4Slot)
+                    {
+                        // 4Slot: [Logo] | [CompanyName] | [DocCode] | [SubCode]
+                        string companyTxt = ExpandWordHeaderText(cfg.CompanyName, fileBase, dateStr, sectionName);
+                        string docCodeTxt = ExpandWordHeaderText(cfg.DocCode, fileBase, dateStr, sectionName);
+                        string subCodeTxt = ExpandWordHeaderText(cfg.SubCode, fileBase, dateStr, sectionName);
+
+                        FillWordHeaderCell(tbl, 1, 0, "", fileBase, dateStr, fontName, fontSize, cfg.Bold, rgbOle,
+                            logoPng, heightPt);
+                        FillWordHeaderCellWithLineBreaks(tbl, 2, 0, companyTxt, fontName, fontSize, cfg.Bold, rgbOle);
+                        FillWordHeaderCellWithLineBreaks(tbl, 3, 1, docCodeTxt, fontName, fontSize, cfg.Bold, rgbOle);
+                        FillWordHeaderCellWithLineBreaks(tbl, 4, 2, subCodeTxt, fontName, fontSize, cfg.Bold, rgbOle);
+                    }
+                    else
+                    {
+                        // 3Slot: [Left] | [Center] | [Right] with LogoPosition
+                        FillWordHeaderCell(tbl, 1, 0, cfg.LeftText, fileBase, dateStr, fontName, fontSize, cfg.Bold, rgbOle,
+                            pos == "left" ? logoPng : "", heightPt);
+                        FillWordHeaderCell(tbl, 2, 1, cfg.CenterText, fileBase, dateStr, fontName, fontSize, cfg.Bold, rgbOle,
+                            pos == "center" ? logoPng : "", heightPt);
+                        FillWordHeaderCell(tbl, 3, 2, cfg.RightText, fileBase, dateStr, fontName, fontSize, cfg.Bold, rgbOle,
+                            pos == "right" ? logoPng : "", heightPt);
+                    }
                 }
                 finally
                 {
@@ -882,6 +907,64 @@ namespace LeonardoEngineerStudio
                 }
             }
             ReleaseCom(sections);
+        }
+
+        private static string ExpandWordHeaderText(string raw, string fileBase, string dateStr, string sectionName)
+        {
+            if (string.IsNullOrWhiteSpace(raw)) return "";
+            string s = raw
+                .Replace("{FILE}", fileBase ?? "")
+                .Replace("{DATE}", dateStr ?? "")
+                .Replace("{SHEET}", sectionName ?? "");
+            // Strip {PAGE}/{PAGES} as they will be handled by field codes
+            s = System.Text.RegularExpressions.Regex.Replace(s, @"(?i)[·\|\-\s]*page\s*\{page\}\s*/\s*\{pages\}", "");
+            s = System.Text.RegularExpressions.Regex.Replace(s, @"(?i)\{page\}\s*/\s*\{pages\}", "");
+            return s.Trim().Trim('·', '|', '-').Trim();
+        }
+
+        private static void FillWordHeaderCellWithLineBreaks(object tbl, int colIdx, int align, string text, string fontName, float fontSize, bool bold, int rgbOle)
+        {
+            object cell = null;
+            object cr = null;
+            try
+            {
+                cell = ComCall(tbl, "Cell", 1, colIdx);
+                cr = ComGet(cell, "Range");
+                ComSet(cr, "Text", "");
+                try { object pf = ComGet(cr, "ParagraphFormat"); ComSet(pf, "Alignment", align); ReleaseCom(pf); } catch { }
+                ApplyWordFontStyle(cr, fontName, fontSize, bold, rgbOle);
+
+                if (!string.IsNullOrEmpty(text))
+                {
+                    // Convert \n to line breaks safely
+                    string[] lines = text.Split(new string[] { "\\n", "\n" }, StringSplitOptions.None);
+                    for (int i = 0; i < lines.Length; i++)
+                    {
+                        object insertRng = GetCellInsertEndRange(cell);
+                        try
+                        {
+                            if (i > 0)
+                            {
+                                // Insert line break (vertical tab character for Word)
+                                ComCall(insertRng, "InsertAfter", "\v");
+                                ReleaseCom(insertRng);
+                                insertRng = GetCellInsertEndRange(cell);
+                            }
+                            ComCall(insertRng, "InsertAfter", lines[i]);
+                        }
+                        finally { ReleaseCom(insertRng); }
+                    }
+                }
+
+                object finalRng = ComGet(cell, "Range");
+                try { ApplyWordFontStyle(finalRng, fontName, fontSize, bold, rgbOle); }
+                finally { ReleaseCom(finalRng); }
+            }
+            finally
+            {
+                ReleaseCom(cr);
+                ReleaseCom(cell);
+            }
         }
 
         private static object GetCellInsertEndRange(object cell)

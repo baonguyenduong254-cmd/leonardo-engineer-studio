@@ -282,7 +282,18 @@
   .hdr-slot.center { justify-content: center; text-align: center; }
   .hdr-slot.right { justify-content: flex-end; text-align: right; }
   .hdr-slot img { max-width: 90px; max-height: 36px; object-fit: contain; flex-shrink: 0; border-radius: 2px; }
-  .hdr-slot span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .hdr-slot span { overflow: hidden; text-overflow: ellipsis; white-space: pre-wrap; word-break: break-word; max-width: 100%; }
+
+  /* 4-SLOT HEADER PREVIEW */
+  .hdr-preview-paper.mode-4slot { grid-template-columns: 50px minmax(0,1fr) minmax(0,1fr) minmax(0,1fr); }
+  .hdr-preview-paper.mode-3slot { grid-template-columns: repeat(3, minmax(0,1fr)); }
+  .hdr-slot.slot-icon { justify-content: center; padding: 0 4px; }
+  .hdr-slot.slot-icon img { max-width: 42px; max-height: 38px; }
+  .hdr-slot.slot-company { justify-content: flex-start; }
+  .hdr-slot.slot-doccode { justify-content: center; text-align: center; }
+  .hdr-slot.slot-subcode { justify-content: flex-end; text-align: right; }
+  .preset-bar { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; margin-bottom: 10px; padding: 7px 9px; background: var(--hg-surface-recessed); border: 1px solid var(--hg-border); border-radius: 8px; }
+  .preset-bar select, .preset-bar input[type="text"] { flex: 1; min-width: 100px; }
 
   .scope-strip {
     display: flex; align-items: center; justify-content: space-between; gap: 8px;
@@ -604,19 +615,31 @@
         </div>
 
         <fieldset class="card-body" id="fsOfficeHeader">
+          <!-- PRESET BAR -->
+          <div class="preset-bar">
+            <select id="selHeaderPreset" onchange="onSelectHeaderPreset()">
+              <option value="">-- Chọn Preset --</option>
+            </select>
+            <input type="text" id="txtPresetName" placeholder="Tên preset..." style="max-width:140px;" />
+            <button type="button" class="btn btn-sm btn-gold" onclick="saveCurrentHeaderPreset()">+ Lưu Preset</button>
+            <button type="button" class="btn btn-sm" onclick="generateRandomHeaderPreset()">🎲 Tạo Ngẫu Nhiên / Theo Ý</button>
+            <button type="button" class="btn btn-sm btn-ghost" onclick="deleteSelectedHeaderPreset()">🗑 Xóa</button>
+          </div>
+
           <div class="grid-2" style="margin-bottom:8px;">
+            <div>
+              <div class="muted-note" style="margin-bottom:3px;">Chế độ Layout Header</div>
+              <select id="selHeaderLayoutMode" onchange="onLayoutModeChanged()">
+                <option value="4Slot">4 Cột Hồ Sơ: Icon · Tên Công Ty · Mã Hồ Sơ · Mã</option>
+                <option value="3Slot">3 Cột Cổ Điển: Trái · Giữa · Phải</option>
+              </select>
+            </div>
             <div>
               <div class="muted-note" style="margin-bottom:3px;">Chế độ gắn Header (Excel Anchor)</div>
               <select id="selHeaderAnchorMode" onchange="onHeaderChanged()">
                 <option value="TableTop">Bắt ngay trên đầu bảng tính (Table-Top · Khuyên dùng)</option>
                 <option value="PageMargin">Gắn lề trên trang giấy (Page Margin Header)</option>
               </select>
-            </div>
-            <div style="display:flex;align-items:flex-end;padding-bottom:4px;">
-              <label class="toggle-row">
-                <input type="checkbox" id="chkRepeatBanner" onchange="onHeaderChanged()" />
-                <span>Lặp lại Header trên mỗi trang in</span>
-              </label>
             </div>
           </div>
 
@@ -633,41 +656,68 @@
               <input type="checkbox" id="chkHeaderBold" onchange="onHeaderChanged()" />
               <span>In đậm</span>
             </label>
+            <label class="toggle-row">
+              <input type="checkbox" id="chkRepeatBanner" onchange="onHeaderChanged()" />
+              <span>Lặp Header mỗi trang</span>
+            </label>
           </div>
 
           <div class="row" style="margin-bottom:8px;padding:7px 9px;background:var(--hg-surface-recessed);border:1px solid var(--hg-border);border-radius:8px;">
             <button type="button" class="btn btn-sm btn-gold" onclick="send('pickHeaderLogo')">Chọn Logo / Ảnh...</button>
             <span id="txtLogoName" class="muted-note" style="flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">Chưa chọn logo</span>
             <button type="button" class="btn btn-sm btn-ghost" onclick="send('clearHeaderLogo')">Xóa Logo</button>
+            <div class="muted-note" style="margin-left:8px;">Vị trí:</div>
+            <select id="selLogoPosition" onchange="onHeaderChanged()" style="width:auto;">
+              <option value="left">Trái</option>
+              <option value="center">Giữa</option>
+              <option value="right">Phải</option>
+            </select>
+            <div class="muted-note">Cao (mm):</div>
+            <input type="number" id="numLogoHeightMm" min="4" max="50" value="14" style="width:54px;" oninput="updateHeaderPreview()" onchange="onHeaderChanged()" />
           </div>
 
-          <div class="grid-2" style="margin-bottom:8px;">
-            <div>
-              <div class="muted-note" style="margin-bottom:3px;">Vị trí Logo trong Header</div>
-              <select id="selLogoPosition" onchange="onHeaderChanged()">
-                <option value="left">Bên Trái (Left)</option>
-                <option value="center">Chính Giữa (Center)</option>
-                <option value="right">Bên Phải (Right)</option>
-              </select>
+          <!-- 4-SLOT MODE FIELDS -->
+          <div id="grpHdr4Slot">
+            <div class="grid-2" style="margin-bottom:8px;">
+              <div>
+                <div class="muted-note" style="margin-bottom:3px;">Tên Công Ty (CompanyName)</div>
+                <textarea id="txtHdrCompany" rows="2" placeholder="THANH DAT COMPANY" oninput="updateHeaderPreview()" onchange="onHeaderChanged()"></textarea>
+              </div>
+              <div>
+                <div class="muted-note" style="margin-bottom:3px;">Mã Hồ Sơ (DocCode)</div>
+                <textarea id="txtHdrDocCode" rows="2" placeholder="HS-{FILE}" oninput="updateHeaderPreview()" onchange="onHeaderChanged()"></textarea>
+              </div>
             </div>
-            <div>
-              <div class="muted-note" style="margin-bottom:3px;">Chiều cao Logo (mm)</div>
-              <input type="number" id="numLogoHeightMm" min="4" max="50" value="14" oninput="updateHeaderPreview()" onchange="onHeaderChanged()" />
+            <div class="grid-2" style="margin-bottom:8px;">
+              <div>
+                <div class="muted-note" style="margin-bottom:3px;">Mã Phụ (SubCode)</div>
+                <textarea id="txtHdrSubCode" rows="2" placeholder="{DATE}&#10;{SHEET}" oninput="updateHeaderPreview()" onchange="onHeaderChanged()"></textarea>
+              </div>
+              <div style="display:flex;flex-direction:column;gap:6px;padding-top:12px;">
+                <label class="toggle-row"><input type="checkbox" id="chkHeaderAllowWrap" onchange="onHeaderChanged()" /><span>Tự xuống dòng khi chữ dài</span></label>
+                <div class="row" style="gap:4px;">
+                  <span class="muted-note">Ký tự/dòng:</span>
+                  <input type="number" id="numHeaderMaxChars" min="12" max="120" value="36" style="width:60px;" onchange="onHeaderChanged()" />
+                </div>
+              </div>
             </div>
           </div>
 
-          <div class="grid-3" style="margin-bottom:8px;">
-            <div>
-              <div class="muted-note" style="margin-bottom:3px;">Header Trái (Left)</div>
-              <input type="text" id="txtHeaderLeft" placeholder="{FILE}" oninput="updateHeaderPreview()" onchange="onHeaderChanged()" />
-            </div>
-            <div>
-              <div class="muted-note" style="margin-bottom:3px;">Header Giữa (Center)</div>
-              <input type="text" id="txtHeaderCenter" placeholder="Tên dự án / Công ty" oninput="updateHeaderPreview()" onchange="onHeaderChanged()" />
-            </div>
-            <div>
-              <div class="muted-note" style="margin-bottom:3px;">Header Phải (Right)</div>
-              <input type="text" id="txtHeaderRight" placeholder="{DATE} · {PAGE}/{PAGES}" oninput="updateHeaderPreview()" onchange="onHeaderChanged()" />
+          <!-- 3-SLOT MODE FIELDS (Classic) -->
+          <div id="grpHdr3Slot" style="display:none;">
+            <div class="grid-3" style="margin-bottom:8px;">
+              <div>
+                <div class="muted-note" style="margin-bottom:3px;">Header Trái (Left)</div>
+                <textarea id="txtHeaderLeft" rows="2" placeholder="{FILE}" oninput="updateHeaderPreview()" onchange="onHeaderChanged()"></textarea>
+              </div>
+              <div>
+                <div class="muted-note" style="margin-bottom:3px;">Header Giữa (Center)</div>
+                <textarea id="txtHeaderCenter" rows="2" placeholder="Tên dự án / Công ty" oninput="updateHeaderPreview()" onchange="onHeaderChanged()"></textarea>
+              </div>
+              <div>
+                <div class="muted-note" style="margin-bottom:3px;">Header Phải (Right)</div>
+                <textarea id="txtHeaderRight" rows="2" placeholder="{DATE} · {PAGE}/{PAGES}" oninput="updateHeaderPreview()" onchange="onHeaderChanged()"></textarea>
+              </div>
             </div>
           </div>
 
@@ -680,17 +730,24 @@
               <div class="muted-note" style="margin-bottom:3px;">Cỡ chữ (pt)</div>
               <input type="number" id="numHeaderSize" min="6" max="24" value="9" onchange="onHeaderChanged()" />
             </div>
-            <div>
-              <div class="muted-note" style="margin-bottom:3px;">Màu chữ</div>
-              <input type="color" id="colHeaderColor" value="#555555" onchange="onHeaderChanged()" />
+            <div class="row" style="gap:8px;">
+              <div style="flex:1;">
+                <div class="muted-note" style="margin-bottom:3px;">Màu chữ</div>
+                <input type="color" id="colHeaderColor" value="#555555" onchange="onHeaderChanged()" />
+              </div>
+              <div style="flex:1;">
+                <div class="muted-note" style="margin-bottom:3px;">Accent</div>
+                <input type="color" id="colHeaderAccent" value="#D5B477" onchange="onHeaderChanged()" />
+              </div>
             </div>
           </div>
-          <div class="muted-note">Biến hỗ trợ: <code>{FILE}</code>, <code>{DATE}</code>, <code>{PAGE}</code>, <code>{PAGES}</code> · Logo tự chuẩn hóa sang PNG khi nhúng vào Excel/Word.</div>
+          <div class="muted-note">Biến hỗ trợ: <code>{FILE}</code>, <code>{DATE}</code>, <code>{SHEET}</code>, <code>{PAGE}</code>, <code>{PAGES}</code> · Logo tự chuẩn hóa sang PNG khi nhúng vào Excel/Word.</div>
 
-          <div class="hdr-preview-paper" id="hdrPreviewBox">
-            <div class="hdr-slot left" id="hdrSlotL"></div>
-            <div class="hdr-slot center" id="hdrSlotC"></div>
-            <div class="hdr-slot right" id="hdrSlotR"></div>
+          <div class="hdr-preview-paper mode-4slot" id="hdrPreviewBox">
+            <div class="hdr-slot slot-icon" id="hdrSlotIcon"></div>
+            <div class="hdr-slot slot-company" id="hdrSlotCompany"></div>
+            <div class="hdr-slot slot-doccode" id="hdrSlotDocCode"></div>
+            <div class="hdr-slot slot-subcode" id="hdrSlotSubCode"></div>
           </div>
         </fieldset>
       </div>
@@ -1058,56 +1115,78 @@
       <div id="pbPaneHeader" style="display:none;overflow:auto;padding-right:4px;">
         <div class="card">
           <div class="card-title"><span>Sửa Header &amp; Logo (Gắn đầu bảng hoặc Lề trang)</span></div>
-          <div class="grid-2" style="margin-bottom:8px;">
-            <label class="toggle-row">
-              <input type="checkbox" id="chkPbHdrEnabled" onchange="syncFromInlineHeader()" />
-              <span>Bật Header cho bảng tính</span>
-            </label>
-            <label class="toggle-row">
-              <input type="checkbox" id="chkPbRepeatBanner" onchange="syncFromInlineHeader()" />
-              <span>Lặp lại Header mỗi trang in</span>
-            </label>
+
+          <!-- PRESET BAR (mirrored) -->
+          <div class="preset-bar">
+            <select id="selPbHeaderPreset" onchange="onSelectHeaderPreset('pb')">
+              <option value="">-- Chọn Preset --</option>
+            </select>
+            <input type="text" id="txtPbPresetName" placeholder="Tên preset..." style="max-width:120px;" />
+            <button type="button" class="btn btn-sm btn-gold" onclick="saveCurrentHeaderPreset()">+ Lưu</button>
+            <button type="button" class="btn btn-sm" onclick="generateRandomHeaderPreset()">🎲 Tạo</button>
+            <button type="button" class="btn btn-sm btn-ghost" onclick="deleteSelectedHeaderPreset()">🗑</button>
           </div>
+
           <div class="grid-2" style="margin-bottom:8px;">
             <div>
-              <div class="muted-note" style="margin-bottom:3px;">Kiểu gắn Header</div>
+              <div class="muted-note" style="margin-bottom:3px;">Layout Mode</div>
+              <select id="selPbLayoutMode" onchange="onLayoutModeChanged('pb')">
+                <option value="4Slot">4 Cột Hồ Sơ</option>
+                <option value="3Slot">3 Cột Cổ Điển</option>
+              </select>
+            </div>
+            <div>
+              <div class="muted-note" style="margin-bottom:3px;">Anchor Mode</div>
               <select id="selPbHdrAnchorMode" onchange="syncFromInlineHeader()">
-                <option value="TableTop">Bắt ngay đầu bảng (Table-Top · Khuyên dùng)</option>
-                <option value="PageMargin">Lề trên trang giấy (Page Margin)</option>
+                <option value="TableTop">Table-Top</option>
+                <option value="PageMargin">Page Margin</option>
               </select>
             </div>
-            <div>
-              <div class="muted-note" style="margin-bottom:3px;">Logo Header</div>
-              <div class="row" style="gap:4px;">
-                <button type="button" class="btn btn-sm btn-gold" onclick="send('pickHeaderLogo')">Chọn Logo</button>
-                <button type="button" class="btn btn-sm btn-ghost" onclick="send('clearHeaderLogo')">Xóa</button>
-                <span id="txtPbLogoName" class="muted-note" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">—</span>
-              </div>
+          </div>
+
+          <div class="row" style="margin-bottom:8px;gap:6px;">
+            <label class="toggle-row"><input type="checkbox" id="chkPbHdrEnabled" onchange="syncFromInlineHeader()" /><span>Bật Header</span></label>
+            <label class="toggle-row"><input type="checkbox" id="chkPbRepeatBanner" onchange="syncFromInlineHeader()" /><span>Lặp mỗi trang</span></label>
+            <label class="toggle-row"><input type="checkbox" id="chkPbHdrBold" onchange="syncFromInlineHeader()" /><span>In đậm</span></label>
+            <label class="toggle-row"><input type="checkbox" id="chkPbAllowWrap" onchange="syncFromInlineHeader()" /><span>Tự xuống dòng</span></label>
+          </div>
+
+          <div class="row" style="margin-bottom:8px;gap:4px;">
+            <button type="button" class="btn btn-sm btn-gold" onclick="send('pickHeaderLogo')">Chọn Logo</button>
+            <button type="button" class="btn btn-sm btn-ghost" onclick="send('clearHeaderLogo')">Xóa</button>
+            <span id="txtPbLogoName" class="muted-note" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1;">—</span>
+            <select id="selPbLogoPos" onchange="syncFromInlineHeader()" style="width:auto;"><option value="left">Trái</option><option value="center">Giữa</option><option value="right">Phải</option></select>
+            <input type="number" id="numPbLogoMm" min="4" max="50" value="14" style="width:50px;" onchange="syncFromInlineHeader()" title="Cao (mm)" />
+          </div>
+
+          <!-- 4-SLOT MODE FIELDS (mirrored) -->
+          <div id="grpPbHdr4Slot">
+            <div class="grid-2" style="margin-bottom:6px;">
+              <div><div class="muted-note">Tên Công Ty</div><textarea id="txtPbHdrCompany" rows="2" onchange="syncFromInlineHeader()"></textarea></div>
+              <div><div class="muted-note">Mã Hồ Sơ (DocCode)</div><textarea id="txtPbHdrDocCode" rows="2" onchange="syncFromInlineHeader()"></textarea></div>
+            </div>
+            <div class="grid-2" style="margin-bottom:6px;">
+              <div><div class="muted-note">Mã Phụ (SubCode)</div><textarea id="txtPbHdrSubCode" rows="2" onchange="syncFromInlineHeader()"></textarea></div>
+              <div><div class="muted-note">Ký tự/dòng</div><input type="number" id="numPbMaxChars" min="12" max="120" value="36" style="width:60px;" onchange="syncFromInlineHeader()" /></div>
             </div>
           </div>
-          <div class="grid-2" style="margin-bottom:8px;">
-            <div>
-              <div class="muted-note" style="margin-bottom:3px;">Vị trí Logo</div>
-              <select id="selPbLogoPos" onchange="syncFromInlineHeader()">
-                <option value="left">Trái (Left)</option>
-                <option value="center">Giữa (Center)</option>
-                <option value="right">Phải (Right)</option>
-              </select>
-            </div>
-            <div>
-              <div class="muted-note" style="margin-bottom:3px;">Chiều cao Logo (mm)</div>
-              <input type="number" id="numPbLogoMm" min="4" max="50" value="14" onchange="syncFromInlineHeader()" />
+
+          <!-- 3-SLOT MODE FIELDS (mirrored) -->
+          <div id="grpPbHdr3Slot" style="display:none;">
+            <div class="grid-3" style="margin-bottom:6px;">
+              <div><div class="muted-note">Header Trái</div><textarea id="txtPbHdrL" rows="2" onchange="syncFromInlineHeader()"></textarea></div>
+              <div><div class="muted-note">Header Giữa</div><textarea id="txtPbHdrC" rows="2" onchange="syncFromInlineHeader()"></textarea></div>
+              <div><div class="muted-note">Header Phải</div><textarea id="txtPbHdrR" rows="2" onchange="syncFromInlineHeader()"></textarea></div>
             </div>
           </div>
-          <div class="grid-3" style="margin-bottom:8px;">
-            <div><div class="muted-note">Header Trái</div><input type="text" id="txtPbHdrL" onchange="syncFromInlineHeader()" /></div>
-            <div><div class="muted-note">Header Giữa</div><input type="text" id="txtPbHdrC" onchange="syncFromInlineHeader()" /></div>
-            <div><div class="muted-note">Header Phải</div><input type="text" id="txtPbHdrR" onchange="syncFromInlineHeader()" /></div>
-          </div>
+
           <div class="grid-3" style="margin-bottom:4px;">
             <div><div class="muted-note">Font</div><input type="text" id="txtPbHdrFont" onchange="syncFromInlineHeader()" /></div>
-            <div><div class="muted-note">Cỡ chữ (pt)</div><input type="number" id="numPbHdrSize" min="6" max="24" onchange="syncFromInlineHeader()" /></div>
-            <div><div class="muted-note">Màu chữ</div><input type="color" id="colPbHdrColor" onchange="syncFromInlineHeader()" /></div>
+            <div><div class="muted-note">Cỡ chữ</div><input type="number" id="numPbHdrSize" min="6" max="24" onchange="syncFromInlineHeader()" /></div>
+            <div class="row" style="gap:4px;">
+              <div style="flex:1;"><div class="muted-note">Màu</div><input type="color" id="colPbHdrColor" onchange="syncFromInlineHeader()" /></div>
+              <div style="flex:1;"><div class="muted-note">Accent</div><input type="color" id="colPbHdrAccent" value="#D5B477" onchange="syncFromInlineHeader()" /></div>
+            </div>
           </div>
         </div>
       </div>
@@ -1221,20 +1300,29 @@
     const existingHdr = (state.settings && state.settings.OfficeHeader) || {};
     return {
       Enabled: document.getElementById('chkHeaderEnabled').checked,
+      LayoutMode: document.getElementById('selHeaderLayoutMode').value || '4Slot',
       ApplyExcel: document.getElementById('chkHeaderExcel').checked,
       ApplyWord: document.getElementById('chkHeaderWord').checked,
       Bold: document.getElementById('chkHeaderBold').checked,
+      CompanyName: document.getElementById('txtHdrCompany').value,
+      DocCode: document.getElementById('txtHdrDocCode').value,
+      SubCode: document.getElementById('txtHdrSubCode').value,
       LeftText: document.getElementById('txtHeaderLeft').value,
       CenterText: document.getElementById('txtHeaderCenter').value,
       RightText: document.getElementById('txtHeaderRight').value,
       FontName: document.getElementById('txtHeaderFont').value || 'Arial',
       FontSize: parseInt(document.getElementById('numHeaderSize').value || '9', 10),
       ColorHex: document.getElementById('colHeaderColor').value || '#555555',
+      AccentHex: document.getElementById('colHeaderAccent').value || '#D5B477',
       LogoPath: existingHdr.LogoPath || '',
       LogoPosition: document.getElementById('selLogoPosition').value || 'left',
       LogoHeightMm: parseInt(document.getElementById('numLogoHeightMm').value || '14', 10),
       HeaderAnchorMode: document.getElementById('selHeaderAnchorMode').value || 'TableTop',
-      RepeatBannerOnPages: document.getElementById('chkRepeatBanner').checked
+      RepeatBannerOnPages: document.getElementById('chkRepeatBanner').checked,
+      AllowWrap: document.getElementById('chkHeaderAllowWrap').checked,
+      MaxCharsPerLine: parseInt(document.getElementById('numHeaderMaxChars').value || '36', 10),
+      ActivePresetId: existingHdr.ActivePresetId || '',
+      SavedPresets: existingHdr.SavedPresets || []
     };
   }
 
@@ -1304,23 +1392,61 @@
     const fmt = (txt) => (txt || '')
       .replace(/\{FILE\}/gi, 'Structural_Report')
       .replace(/\{DATE\}/gi, today)
+      .replace(/\{SHEET\}/gi, 'Sheet1')
       .replace(/\{PAGE\}/gi, '1')
       .replace(/\{PAGES\}/gi, '12');
+    const wrapText = (txt, maxChars) => {
+      if (!h.AllowWrap || !maxChars || maxChars <= 0) return txt;
+      const lines = txt.split('\n');
+      const result = [];
+      for (const line of lines) {
+        if (line.length <= maxChars) { result.push(line); continue; }
+        let remaining = line;
+        while (remaining.length > maxChars) {
+          let cut = remaining.lastIndexOf(' ', maxChars);
+          if (cut <= 0) cut = maxChars;
+          result.push(remaining.slice(0, cut));
+          remaining = remaining.slice(cut).trimStart();
+        }
+        if (remaining) result.push(remaining);
+      }
+      return result.join('\n');
+    };
     const box = document.getElementById('hdrPreviewBox');
     box.style.fontFamily = h.FontName || 'Arial';
     box.style.fontSize = Math.max(9, Math.min(14, h.FontSize || 9)) + 'px';
     box.style.color = h.ColorHex || '#555555';
     box.style.fontWeight = h.Bold ? '700' : '400';
     box.style.opacity = h.Enabled ? '1' : '0.45';
+    box.style.borderBottomColor = h.AccentHex || '#D5B477';
 
     const logoUri = state.logoPreviewDataUri || '';
     const logoH = Math.max(12, Math.min(42, Math.round((h.LogoHeightMm || 14) * 1.6)));
-    const logoHtml = logoUri ? `<img src="${logoUri}" style="height:${logoH}px;" alt="logo" />` : '';
+    const logoHtml = logoUri ? `<img src="${logoUri}" style="height:${logoH}px;" alt="logo" />` : '<span style="font-size:18px;">📋</span>';
     const pos = (h.LogoPosition || 'left').toLowerCase();
+    const is4Slot = h.LayoutMode === '4Slot';
+    box.className = 'hdr-preview-paper ' + (is4Slot ? 'mode-4slot' : 'mode-3slot');
 
-    document.getElementById('hdrSlotL').innerHTML = (pos === 'left' ? logoHtml : '') + `<span>${esc(fmt(h.LeftText) || (pos === 'left' && logoHtml ? '' : '—'))}</span>`;
-    document.getElementById('hdrSlotC').innerHTML = (pos === 'center' ? logoHtml : '') + `<span>${esc(fmt(h.CenterText) || (pos === 'center' && logoHtml ? '' : '—'))}</span>`;
-    document.getElementById('hdrSlotR').innerHTML = `<span>${esc(fmt(h.RightText) || (pos === 'right' && logoHtml ? '' : '—'))}</span>` + (pos === 'right' ? logoHtml : '');
+    if (is4Slot) {
+      // 4-Slot: [Icon/Logo] | [CompanyName] | [DocCode] | [SubCode]
+      document.getElementById('hdrSlotIcon').innerHTML = logoHtml;
+      document.getElementById('hdrSlotCompany').innerHTML = `<span>${esc(wrapText(fmt(h.CompanyName), h.MaxCharsPerLine) || 'Tên Công Ty')}</span>`;
+      document.getElementById('hdrSlotDocCode').innerHTML = `<span>${esc(wrapText(fmt(h.DocCode), h.MaxCharsPerLine) || '{FILE}')}</span>`;
+      document.getElementById('hdrSlotSubCode').innerHTML = `<span>${esc(wrapText(fmt(h.SubCode), h.MaxCharsPerLine) || '{DATE}')}</span>`;
+      // Hide 3-slot elements
+      ['hdrSlotL', 'hdrSlotC', 'hdrSlotR'].forEach(id => { const el = document.getElementById(id); if (el) el.style.display = 'none'; });
+      ['hdrSlotIcon', 'hdrSlotCompany', 'hdrSlotDocCode', 'hdrSlotSubCode'].forEach(id => { const el = document.getElementById(id); if (el) el.style.display = 'flex'; });
+    } else {
+      // 3-Slot classic: Left | Center | Right
+      ['hdrSlotIcon', 'hdrSlotCompany', 'hdrSlotDocCode', 'hdrSlotSubCode'].forEach(id => { const el = document.getElementById(id); if (el) el.style.display = 'none'; });
+      ['hdrSlotL', 'hdrSlotC', 'hdrSlotR'].forEach(id => { const el = document.getElementById(id); if (el) el.style.display = 'flex'; });
+      const slotL = document.getElementById('hdrSlotL');
+      const slotC = document.getElementById('hdrSlotC');
+      const slotR = document.getElementById('hdrSlotR');
+      if (slotL) slotL.innerHTML = (pos === 'left' ? logoHtml : '') + `<span>${esc(fmt(h.LeftText) || (pos === 'left' && logoUri ? '' : '—'))}</span>`;
+      if (slotC) slotC.innerHTML = (pos === 'center' ? logoHtml : '') + `<span>${esc(fmt(h.CenterText) || (pos === 'center' && logoUri ? '' : '—'))}</span>`;
+      if (slotR) slotR.innerHTML = `<span>${esc(fmt(h.RightText) || (pos === 'right' && logoUri ? '' : '—'))}</span>` + (pos === 'right' ? logoHtml : '');
+    }
   }
 
   function applyFeatureLocks(s) {

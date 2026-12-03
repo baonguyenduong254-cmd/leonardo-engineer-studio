@@ -1039,6 +1039,33 @@ namespace LeonardoEngineerStudio
                         int fsz;
                         if (int.TryParse(oh["FontSize"].ToString(), out fsz) && fsz >= 5 && fsz <= 72) _settings.OfficeHeader.FontSize = fsz;
                     }
+                    if (oh.ContainsKey("LayoutMode") && oh["LayoutMode"] != null) _settings.OfficeHeader.LayoutMode = oh["LayoutMode"].ToString();
+                    if (oh.ContainsKey("CompanyName") && oh["CompanyName"] != null) _settings.OfficeHeader.CompanyName = oh["CompanyName"].ToString();
+                    if (oh.ContainsKey("DocCode") && oh["DocCode"] != null) _settings.OfficeHeader.DocCode = oh["DocCode"].ToString();
+                    if (oh.ContainsKey("SubCode") && oh["SubCode"] != null) _settings.OfficeHeader.SubCode = oh["SubCode"].ToString();
+                    if (oh.ContainsKey("AccentHex") && oh["AccentHex"] != null) _settings.OfficeHeader.AccentHex = oh["AccentHex"].ToString();
+                    if (oh.ContainsKey("AllowWrap") && oh["AllowWrap"] != null) _settings.OfficeHeader.AllowWrap = Convert.ToBoolean(oh["AllowWrap"]);
+                    if (oh.ContainsKey("MaxCharsPerLine") && oh["MaxCharsPerLine"] != null)
+                    {
+                        int mcpl;
+                        if (int.TryParse(oh["MaxCharsPerLine"].ToString(), out mcpl))
+                        {
+                            if (mcpl < 12) mcpl = 12;
+                            if (mcpl > 120) mcpl = 120;
+                            _settings.OfficeHeader.MaxCharsPerLine = mcpl;
+                        }
+                    }
+                    if (oh.ContainsKey("ActivePresetId") && oh["ActivePresetId"] != null) _settings.OfficeHeader.ActivePresetId = oh["ActivePresetId"].ToString();
+                    if (oh.ContainsKey("SavedPresets") && oh["SavedPresets"] != null)
+                    {
+                        try
+                        {
+                            string presetsJson = _json.Serialize(oh["SavedPresets"]);
+                            List<HeaderPreset> parsed = _json.Deserialize<List<HeaderPreset>>(presetsJson);
+                            if (parsed != null) _settings.OfficeHeader.SavedPresets = parsed;
+                        }
+                        catch { }
+                    }
                 }
             }
             Dictionary<string, object> po = null;

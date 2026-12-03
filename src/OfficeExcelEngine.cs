@@ -8,15 +8,66 @@ using System.Xml.Linq;
 
 namespace LeonardoEngineerStudio
 {
-    public class OfficeHeaderConfig
+    public class HeaderPreset
     {
-        public bool Enabled { get; set; }
+        public string Id { get; set; }
+        public string Name { get; set; }
+        public string LayoutMode { get; set; }
+        public string CompanyName { get; set; }
+        public string DocCode { get; set; }
+        public string SubCode { get; set; }
         public string LeftText { get; set; }
         public string CenterText { get; set; }
         public string RightText { get; set; }
         public string FontName { get; set; }
         public int FontSize { get; set; }
         public string ColorHex { get; set; }
+        public string AccentHex { get; set; }
+        public bool Bold { get; set; }
+        public string LogoPath { get; set; }
+        public string LogoPosition { get; set; }
+        public int LogoHeightMm { get; set; }
+        public bool AllowWrap { get; set; }
+        public int MaxCharsPerLine { get; set; }
+
+        public HeaderPreset()
+        {
+            Id = "";
+            Name = "";
+            LayoutMode = "4Slot";
+            CompanyName = "";
+            DocCode = "";
+            SubCode = "";
+            LeftText = "";
+            CenterText = "";
+            RightText = "";
+            FontName = "Arial";
+            FontSize = 9;
+            ColorHex = "#555555";
+            AccentHex = "#D5B477";
+            Bold = false;
+            LogoPath = "";
+            LogoPosition = "left";
+            LogoHeightMm = 14;
+            AllowWrap = true;
+            MaxCharsPerLine = 36;
+        }
+    }
+
+    public class OfficeHeaderConfig
+    {
+        public bool Enabled { get; set; }
+        public string LayoutMode { get; set; }
+        public string CompanyName { get; set; }
+        public string DocCode { get; set; }
+        public string SubCode { get; set; }
+        public string LeftText { get; set; }
+        public string CenterText { get; set; }
+        public string RightText { get; set; }
+        public string FontName { get; set; }
+        public int FontSize { get; set; }
+        public string ColorHex { get; set; }
+        public string AccentHex { get; set; }
         public bool Bold { get; set; }
         public bool ApplyExcel { get; set; }
         public bool ApplyWord { get; set; }
@@ -25,16 +76,25 @@ namespace LeonardoEngineerStudio
         public int LogoHeightMm { get; set; }
         public string HeaderAnchorMode { get; set; }
         public bool RepeatBannerOnPages { get; set; }
+        public bool AllowWrap { get; set; }
+        public int MaxCharsPerLine { get; set; }
+        public string ActivePresetId { get; set; }
+        public List<HeaderPreset> SavedPresets { get; set; }
 
         public OfficeHeaderConfig()
         {
             Enabled = false;
+            LayoutMode = "4Slot";
+            CompanyName = "THANH DAT COMPANY";
+            DocCode = "{FILE}";
+            SubCode = "{DATE} · {SHEET}";
             LeftText = "{FILE}";
             CenterText = "LEONARDO ENGINEER STUDIO";
             RightText = "{DATE} · Page {PAGE}/{PAGES}";
             FontName = "Arial";
             FontSize = 9;
             ColorHex = "#555555";
+            AccentHex = "#D5B477";
             Bold = false;
             ApplyExcel = true;
             ApplyWord = true;
@@ -43,6 +103,27 @@ namespace LeonardoEngineerStudio
             LogoHeightMm = 14;
             HeaderAnchorMode = "TableTop";
             RepeatBannerOnPages = true;
+            AllowWrap = true;
+            MaxCharsPerLine = 36;
+            ActivePresetId = "preset_4slot_default";
+            SavedPresets = new List<HeaderPreset>();
+            HeaderPreset defaultPreset = new HeaderPreset();
+            defaultPreset.Id = "preset_4slot_default";
+            defaultPreset.Name = "Chuẩn Hồ Sơ Kỹ Thuật (4 Cột)";
+            defaultPreset.LayoutMode = "4Slot";
+            defaultPreset.CompanyName = "THANH DAT COMPANY";
+            defaultPreset.DocCode = "{FILE}";
+            defaultPreset.SubCode = "{DATE} · {SHEET}";
+            defaultPreset.FontName = "Arial";
+            defaultPreset.FontSize = 9;
+            defaultPreset.ColorHex = "#555555";
+            defaultPreset.AccentHex = "#D5B477";
+            defaultPreset.Bold = false;
+            defaultPreset.LogoPosition = "left";
+            defaultPreset.LogoHeightMm = 14;
+            defaultPreset.AllowWrap = true;
+            defaultPreset.MaxCharsPerLine = 36;
+            SavedPresets.Add(defaultPreset);
         }
     }
 

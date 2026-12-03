@@ -1108,9 +1108,130 @@ namespace LeonardoEngineerStudio
                         return 46;
                     }
                     Console.WriteLine(string.Format("[29] Native Excel Fit 1x1 Inheritance & 17x33 Zero-AutoBreak Export PASS ({0:N0} bytes)!", new FileInfo(pdf1Page).Length));
+
+                    // 30. 4-Slot Multiline Table-Top Header & SavedPresets Round-Trip
+                    string slot4Xlsx = Path.Combine(tempDir, "slot4_multiline.xlsx");
+                    BuildWideRoadTableWorkbookWithFit1x1(slot4Xlsx);
+                    OfficeHeaderConfig hdr4Slot = new OfficeHeaderConfig();
+                    hdr4Slot.Enabled = true;
+                    hdr4Slot.LayoutMode = "4Slot";
+                    hdr4Slot.CompanyName = "CONG TY CO PHAN TU VAN XAY DUNG & NANG LUONG TAI TAO\nCHI NHANH MIEN NAM";
+                    hdr4Slot.DocCode = "HS-{FILE}";
+                    hdr4Slot.SubCode = "{DATE}\n{SHEET}";
+                    hdr4Slot.LogoPath = pbLogoPng;
+                    hdr4Slot.AllowWrap = true;
+                    hdr4Slot.MaxCharsPerLine = 24;
+                    hdr4Slot.HeaderAnchorMode = "TableTop";
+                    hdr4Slot.RepeatBannerOnPages = true;
+                    HeaderPreset preset1 = new HeaderPreset();
+                    preset1.Id = "preset_custom_1";
+                    preset1.Name = "Custom Preset 1";
+                    preset1.LayoutMode = "4Slot";
+                    preset1.CompanyName = "Company A";
+                    HeaderPreset preset2 = new HeaderPreset();
+                    preset2.Id = "preset_custom_2";
+                    preset2.Name = "Custom Preset 2";
+                    preset2.LayoutMode = "Classic";
+                    preset2.CompanyName = "Company B";
+                    hdr4Slot.SavedPresets = new List<HeaderPreset>();
+                    hdr4Slot.SavedPresets.Add(preset1);
+                    hdr4Slot.SavedPresets.Add(preset2);
+
+                    ExcelWorkbookInspectResult slot4Insp = ExcelPrintStudioEngine.InspectExcelForPrintCom(slot4Xlsx);
+                    if (!slot4Insp.Success || slot4Insp.Sheets.Count < 1)
+                    {
+                        Console.WriteLine("FAIL [30]: Inspect 4-slot sheet failed: " + slot4Insp.Error);
+                        return 47;
+                    }
+                    ExcelSheetInspectData s4sh = slot4Insp.Sheets[0];
+                    ExcelWorkbookPrintPlan plan4 = new ExcelWorkbookPrintPlan { FilePath = slot4Xlsx };
+                    plan4.Sheets.Add(new ExcelSheetPrintPlan
+                    {
+                        SheetIndex = s4sh.SheetIndex,
+                        SheetName = s4sh.SheetName,
+                        Included = true,
+                        FirstRow = s4sh.AutoFirstRow,
+                        FirstCol = s4sh.AutoFirstCol,
+                        LastRow = s4sh.AutoLastRow,
+                        LastCol = s4sh.AutoLastCol,
+                        PaperSize = "A3",
+                        Orientation = "Landscape",
+                        ScaleMode = "Fit1Page",
+                        FitWide = 1,
+                        FitTall = 1
+                    });
+                    string pdf4Slot = Path.Combine(tempDir, "slot4_multiline.pdf");
+                    string slot4OutXlsx = Path.Combine(tempDir, "slot4_out.xlsx");
+                    CadPrintOptions opt4 = new CadPrintOptions { OutputPdfPath = pdf4Slot, PaperSize = "A3", Orientation = "Landscape", ExcelScaleMode = "FitAll" };
+                    string applyMsg4;
+                    if (!ExcelPrintStudioEngine.ApplyPrintSetupAndHeaderToExcelCom(slot4Xlsx, slot4OutXlsx, plan4, opt4, hdr4Slot, out applyMsg4))
+                    {
+                        Console.WriteLine("FAIL [30]: Apply 4-slot header failed: " + applyMsg4);
+                        return 47;
+                    }
+
+                    // Inspect Row 1 RowHeight via pure IDispatch COM on slot4OutXlsx
+                    object xlApp2 = null, wbs2 = null, wb2 = null, sheets2 = null, sht2 = null, rows2 = null, row1 = null;
+                    try
+                    {
+                        Type xlType2 = Type.GetTypeFromProgID("Excel.Application");
+                        xlApp2 = Activator.CreateInstance(xlType2);
+                        xlType2.InvokeMember("Visible", BindingFlags.SetProperty, null, xlApp2, new object[] { false });
+                        xlType2.InvokeMember("DisplayAlerts", BindingFlags.SetProperty, null, xlApp2, new object[] { false });
+                        wbs2 = xlType2.InvokeMember("Workbooks", BindingFlags.GetProperty, null, xlApp2, null);
+                        wb2 = wbs2.GetType().InvokeMember("Open", BindingFlags.InvokeMethod, null, wbs2, new object[] { slot4OutXlsx, 0, true });
+                        sheets2 = wb2.GetType().InvokeMember("Worksheets", BindingFlags.GetProperty, null, wb2, null);
+                        sht2 = sheets2.GetType().InvokeMember("Item", BindingFlags.GetProperty, null, sheets2, new object[] { 1 });
+                        rows2 = sht2.GetType().InvokeMember("Rows", BindingFlags.GetProperty, null, sht2, null);
+                        row1 = rows2.GetType().InvokeMember("Item", BindingFlags.GetProperty, null, rows2, new object[] { 1 });
+                        double rowHeight = Convert.ToDouble(row1.GetType().InvokeMember("RowHeight", BindingFlags.GetProperty, null, row1, null));
+                        wb2.GetType().InvokeMember("Close", BindingFlags.InvokeMethod, null, wb2, new object[] { false });
+                        xlType2.InvokeMember("Quit", BindingFlags.InvokeMethod, null, xlApp2, null);
+                        if (rowHeight < 36.0)
+                        {
+                            Console.WriteLine(string.Format("FAIL [30]: Row 1 RowHeight {0:F1} < 36.0", rowHeight));
+                            return 47;
+                        }
+                    }
+                    catch (Exception exCom)
+                    {
+                        Console.WriteLine("FAIL [30]: COM RowHeight check failed: " + exCom.Message);
+                        return 47;
+                    }
+                    finally
+                    {
+                        if (row1 != null) { try { Marshal.FinalReleaseComObject(row1); } catch { } }
+                        if (rows2 != null) { try { Marshal.FinalReleaseComObject(rows2); } catch { } }
+                        if (sht2 != null) { try { Marshal.FinalReleaseComObject(sht2); } catch { } }
+                        if (sheets2 != null) { try { Marshal.FinalReleaseComObject(sheets2); } catch { } }
+                        if (wb2 != null) { try { Marshal.FinalReleaseComObject(wb2); } catch { } }
+                        if (wbs2 != null) { try { Marshal.FinalReleaseComObject(wbs2); } catch { } }
+                        if (xlApp2 != null) { try { Marshal.FinalReleaseComObject(xlApp2); } catch { } }
+                    }
+
+                    // Print to PDF and verify > 4096 bytes
+                    CadPrintResult res4 = ExcelPrintStudioEngine.PrintExcelWithPlanCom(slot4Xlsx, plan4, opt4, hdr4Slot, true, null);
+                    if (!res4.Success || !File.Exists(pdf4Slot) || new FileInfo(pdf4Slot).Length < 4096)
+                    {
+                        Console.WriteLine(string.Format("FAIL [30]: 4-Slot PDF export failed or too small ({0})", res4.Message));
+                        return 47;
+                    }
+
+                    // Verify JavaScriptSerializer round-trip preserves SavedPresets
+                    System.Web.Script.Serialization.JavaScriptSerializer jsRt = new System.Web.Script.Serialization.JavaScriptSerializer();
+                    string hdrJson = jsRt.Serialize(hdr4Slot);
+                    OfficeHeaderConfig hdrRt = jsRt.Deserialize<OfficeHeaderConfig>(hdrJson);
+                    if (hdrRt.SavedPresets == null || hdrRt.SavedPresets.Count != 2 ||
+                        hdrRt.SavedPresets[0].Id != "preset_custom_1" || hdrRt.SavedPresets[1].Id != "preset_custom_2")
+                    {
+                        Console.WriteLine("FAIL [30]: SavedPresets round-trip mismatch");
+                        return 47;
+                    }
+
+                    Console.WriteLine(string.Format("[30] 4-Slot Multiline Table-Top Header & SavedPresets Round-Trip PASS ({0:N0} bytes)!", new FileInfo(pdf4Slot).Length));
                 }
 
-                Console.WriteLine("=== ALL 29 SELF-TESTS PASSED ===");
+                Console.WriteLine("=== ALL 30 SELF-TESTS PASSED ===");
                 return 0;
             }
             catch (Exception ex)

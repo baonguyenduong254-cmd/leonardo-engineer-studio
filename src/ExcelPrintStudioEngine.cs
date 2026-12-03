@@ -998,7 +998,50 @@ namespace LeonardoEngineerStudio
             int mm = cfg != null && cfg.LogoHeightMm >= 4 && cfg.LogoHeightMm <= 50 ? cfg.LogoHeightMm : 14;
             double logoH = hasLogo ? (mm * PointsPerMm) : 0.0;
             int fontSize = cfg != null && cfg.FontSize > 4 && cfg.FontSize < 72 ? cfg.FontSize : 9;
-            double rowH = Math.Max(28.0, Math.Min(96.0, Math.Max(logoH + 10.0, fontSize * 2.4 + 12.0)));
+
+            // Get sheet name for {SHEET} placeholder
+            string sheetName = "";
+            try { sheetName = Convert.ToString(OfficeComEngine.ComGet(ws, "Name")) ?? ""; } catch { }
+
+            // Determine wrap and maxChars settings
+            bool allowWrap = cfg != null && cfg.AllowWrap;
+            int maxCharsPerLine = (cfg != null && cfg.MaxCharsPerLine > 8) ? cfg.MaxCharsPerLine : 36;
+
+            // Determine layout mode: 4Slot (default) or 3Slot
+            bool is4Slot = cfg == null || string.IsNullOrWhiteSpace(cfg.LayoutMode) || string.Equals(cfg.LayoutMode, "4Slot", StringComparison.OrdinalIgnoreCase);
+
+            // Prepare text for all zones with line counting
+            int companyLines = 1, docCodeLines = 1, subCodeLines = 1;
+            int leftLines = 1, centerLines = 1, rightLines = 1;
+            string companyTxt = "", docCodeTxt = "", subCodeTxt = "";
+            string leftTxt = "", centerTxt = "", rightTxt = "";
+
+            if (is4Slot)
+            {
+                companyTxt = ExpandAndWrapBannerText(cfg != null ? cfg.CompanyName : "", fileBase, sheetName, maxCharsPerLine, allowWrap, out companyLines);
+                docCodeTxt = ExpandAndWrapBannerText(cfg != null ? cfg.DocCode : "", fileBase, sheetName, maxCharsPerLine, allowWrap, out docCodeLines);
+                subCodeTxt = ExpandAndWrapBannerText(cfg != null ? cfg.SubCode : "", fileBase, sheetName, maxCharsPerLine, allowWrap, out subCodeLines);
+            }
+            else
+            {
+                leftTxt = ExpandAndWrapBannerText(cfg != null ? cfg.LeftText : "", fileBase, sheetName, maxCharsPerLine, allowWrap, out leftLines);
+                centerTxt = ExpandAndWrapBannerText(cfg != null ? cfg.CenterText : "", fileBase, sheetName, maxCharsPerLine, allowWrap, out centerLines);
+                rightTxt = ExpandAndWrapBannerText(cfg != null ? cfg.RightText : "", fileBase, sheetName, maxCharsPerLine, allowWrap, out rightLines);
+            }
+
+            // Compute maxLines across zones
+            int maxLines = 1;
+            if (is4Slot)
+            {
+                maxLines = Math.Max(companyLines, Math.Max(docCodeLines, subCodeLines));
+            }
+            else
+            {
+                maxLines = Math.Max(leftLines, Math.Max(centerLines, rightLines));
+            }
+
+            // Dynamically set row height
+            double rowH = Math.Max(28.0, Math.Min(140.0, Math.Max(logoH + 10.0, maxLines * (fontSize * 1.48) + 14.0)));
 
             object rowsColl = null, bRowObj = null, cStart = null, cEnd = null, fullBanRng = null;
             try
@@ -1035,8 +1078,9 @@ namespace LeonardoEngineerStudio
                 try { OfficeComEngine.ComSet(psClear, "LeftHeader", ""); } catch { }
                 try { OfficeComEngine.ComSet(psClear, "CenterHeader", ""); } catch { }
                 try { OfficeComEngine.ComSet(psClear, "RightHeader", ""); } catch { }
-                string rawRight = cfg != null ? (cfg.RightText ?? "") : "";
-                if (rawRight.IndexOf("{PAGE}", StringComparison.OrdinalIgnoreCase) >= 0)
+                // Check all text fields for {PAGE} and put page numbers in footer
+                string allTexts = (cfg != null) ? ((cfg.RightText ?? "") + (cfg.SubCode ?? "")) : "";
+                if (allTexts.IndexOf("{PAGE}", StringComparison.OrdinalIgnoreCase) >= 0)
                 {
                     try { OfficeComEngine.ComSet(psClear, "RightFooter", "&\"Arial,Regular\"&8&P / &N"); } catch { }
                 }
@@ -1047,51 +1091,110 @@ namespace LeonardoEngineerStudio
             string fontName = cfg != null && !string.IsNullOrWhiteSpace(cfg.FontName) ? cfg.FontName.Trim() : "Arial";
             bool bold = cfg != null && cfg.Bold;
             int oleColor = OfficeComEngine.ParseHexColorToOleRgb(cfg != null ? cfg.ColorHex : "#555555");
-
-            string leftTxt = ExpandBannerCellText(cfg != null ? cfg.LeftText : "", fileBase);
-            string centerTxt = ExpandBannerCellText(cfg != null ? cfg.CenterText : "", fileBase);
-            string rightTxt = ExpandBannerCellText(cfg != null ? cfg.RightText : "", fileBase);
             string logoPos = cfg != null && !string.IsNullOrWhiteSpace(cfg.LogoPosition) ? cfg.LogoPosition.Trim().ToLowerInvariant() : "left";
 
             int span = lastCol - firstCol + 1;
-            if (span == 1)
+
+            if (is4Slot)
             {
-                string combined = JoinNonEmpty("  |  ", leftTxt, centerTxt, rightTxt);
-                FormatBannerZone(ws, bannerRow, firstCol, firstCol, combined, XlAlignLeft, fontName, fontSize, bold, oleColor,
-                    hasLogo ? logoPng : "", logoH, rowH);
-            }
-            else if (span == 2)
-            {
-                string lJoined = JoinNonEmpty(" — ", leftTxt, centerTxt);
-                FormatBannerZone(ws, bannerRow, firstCol, firstCol, lJoined, XlAlignLeft, fontName, fontSize, bold, oleColor,
-                    (hasLogo && (logoPos == "left" || logoPos == "center")) ? logoPng : "", logoH, rowH);
-                FormatBannerZone(ws, bannerRow, lastCol, lastCol, rightTxt, XlAlignRight, fontName, fontSize, bold, oleColor,
-                    (hasLogo && logoPos == "right") ? logoPng : "", logoH, rowH);
+                // 4Slot Layout: Zone 1 (Logo) | Zone 2 (CompanyName) | Zone 3 (DocCode) | Zone 4 (SubCode)
+                if (span >= 4)
+                {
+                    int logoCols = span >= 10 ? 2 : 1;
+                    int remaining = span - logoCols;
+                    int zone2Cols = Math.Max(1, (int)Math.Round(remaining * 0.35));
+                    int zone3Cols = Math.Max(1, (int)Math.Round(remaining * 0.28));
+                    int zone4Cols = Math.Max(1, remaining - zone2Cols - zone3Cols);
+
+                    int z1Start = firstCol;
+                    int z1End = firstCol + logoCols - 1;
+                    int z2Start = z1End + 1;
+                    int z2End = z2Start + zone2Cols - 1;
+                    int z3Start = z2End + 1;
+                    int z3End = z3Start + zone3Cols - 1;
+                    int z4Start = z3End + 1;
+                    int z4End = lastCol;
+
+                    FormatBannerZone(ws, bannerRow, z1Start, z1End, "", XlAlignCenter, fontName, fontSize, bold, oleColor,
+                        hasLogo ? logoPng : "", logoH, rowH);
+                    FormatBannerZone(ws, bannerRow, z2Start, z2End, companyTxt, XlAlignLeft, fontName, fontSize, bold, oleColor,
+                        "", 0, rowH);
+                    FormatBannerZone(ws, bannerRow, z3Start, z3End, docCodeTxt, XlAlignCenter, fontName, fontSize, bold, oleColor,
+                        "", 0, rowH);
+                    FormatBannerZone(ws, bannerRow, z4Start, z4End, subCodeTxt, XlAlignRight, fontName, fontSize, bold, oleColor,
+                        "", 0, rowH);
+                }
+                else if (span == 3)
+                {
+                    // Col 1 = Logo, Col 2 = CompanyName, Col 3 = DocCode + "\n" + SubCode
+                    string combined34 = JoinNonEmpty("\n", docCodeTxt, subCodeTxt);
+                    FormatBannerZone(ws, bannerRow, firstCol, firstCol, "", XlAlignCenter, fontName, fontSize, bold, oleColor,
+                        hasLogo ? logoPng : "", logoH, rowH);
+                    FormatBannerZone(ws, bannerRow, firstCol + 1, firstCol + 1, companyTxt, XlAlignLeft, fontName, fontSize, bold, oleColor,
+                        "", 0, rowH);
+                    FormatBannerZone(ws, bannerRow, lastCol, lastCol, combined34, XlAlignRight, fontName, fontSize, bold, oleColor,
+                        "", 0, rowH);
+                }
+                else if (span == 2)
+                {
+                    // Col 1 = Logo + CompanyName, Col 2 = DocCode + "\n" + SubCode
+                    string combined34 = JoinNonEmpty("\n", docCodeTxt, subCodeTxt);
+                    FormatBannerZone(ws, bannerRow, firstCol, firstCol, companyTxt, XlAlignLeft, fontName, fontSize, bold, oleColor,
+                        hasLogo ? logoPng : "", logoH, rowH);
+                    FormatBannerZone(ws, bannerRow, lastCol, lastCol, combined34, XlAlignRight, fontName, fontSize, bold, oleColor,
+                        "", 0, rowH);
+                }
+                else
+                {
+                    // span == 1: single zone with logo + joined multiline text
+                    string combined = JoinNonEmpty("  |  ", companyTxt, docCodeTxt, subCodeTxt);
+                    FormatBannerZone(ws, bannerRow, firstCol, firstCol, combined, XlAlignLeft, fontName, fontSize, bold, oleColor,
+                        hasLogo ? logoPng : "", logoH, rowH);
+                }
             }
             else
             {
-                int sideSpan = Math.Max(1, span / 3);
-                int leftEnd = firstCol + sideSpan - 1;
-                int rightStart = lastCol - sideSpan + 1;
-                int centerStart = leftEnd + 1;
-                int centerEnd = rightStart - 1;
-                if (centerStart > centerEnd)
+                // 3Slot Layout: LeftText | CenterText | RightText + LogoPosition
+                if (span == 1)
                 {
-                    leftEnd = firstCol;
-                    centerStart = firstCol + 1;
-                    centerEnd = lastCol - 1;
-                    rightStart = lastCol;
+                    string combined = JoinNonEmpty("  |  ", leftTxt, centerTxt, rightTxt);
+                    FormatBannerZone(ws, bannerRow, firstCol, firstCol, combined, XlAlignLeft, fontName, fontSize, bold, oleColor,
+                        hasLogo ? logoPng : "", logoH, rowH);
                 }
+                else if (span == 2)
+                {
+                    string lJoined = JoinNonEmpty(" — ", leftTxt, centerTxt);
+                    FormatBannerZone(ws, bannerRow, firstCol, firstCol, lJoined, XlAlignLeft, fontName, fontSize, bold, oleColor,
+                        (hasLogo && (logoPos == "left" || logoPos == "center")) ? logoPng : "", logoH, rowH);
+                    FormatBannerZone(ws, bannerRow, lastCol, lastCol, rightTxt, XlAlignRight, fontName, fontSize, bold, oleColor,
+                        (hasLogo && logoPos == "right") ? logoPng : "", logoH, rowH);
+                }
+                else
+                {
+                    int sideSpan = Math.Max(1, span / 3);
+                    int leftEnd = firstCol + sideSpan - 1;
+                    int rightStart = lastCol - sideSpan + 1;
+                    int centerStart = leftEnd + 1;
+                    int centerEnd = rightStart - 1;
+                    if (centerStart > centerEnd)
+                    {
+                        leftEnd = firstCol;
+                        centerStart = firstCol + 1;
+                        centerEnd = lastCol - 1;
+                        rightStart = lastCol;
+                    }
 
-                FormatBannerZone(ws, bannerRow, firstCol, leftEnd, leftTxt, XlAlignLeft, fontName, fontSize, bold, oleColor,
-                    (hasLogo && logoPos == "left") ? logoPng : "", logoH, rowH);
-                FormatBannerZone(ws, bannerRow, centerStart, centerEnd, centerTxt, XlAlignCenter, fontName, fontSize, bold, oleColor,
-                    (hasLogo && logoPos == "center") ? logoPng : "", logoH, rowH);
-                FormatBannerZone(ws, bannerRow, rightStart, lastCol, rightTxt, XlAlignRight, fontName, fontSize, bold, oleColor,
-                    (hasLogo && logoPos == "right") ? logoPng : "", logoH, rowH);
+                    FormatBannerZone(ws, bannerRow, firstCol, leftEnd, leftTxt, XlAlignLeft, fontName, fontSize, bold, oleColor,
+                        (hasLogo && logoPos == "left") ? logoPng : "", logoH, rowH);
+                    FormatBannerZone(ws, bannerRow, centerStart, centerEnd, centerTxt, XlAlignCenter, fontName, fontSize, bold, oleColor,
+                        (hasLogo && logoPos == "center") ? logoPng : "", logoH, rowH);
+                    FormatBannerZone(ws, bannerRow, rightStart, lastCol, rightTxt, XlAlignRight, fontName, fontSize, bold, oleColor,
+                        (hasLogo && logoPos == "right") ? logoPng : "", logoH, rowH);
+                }
             }
 
-            // Crisp golden accent bottom border strictly spanning firstCol..lastCol
+            // Accent bottom border with configurable AccentHex color
+            int accentOle = OfficeComEngine.ParseHexColorToOleRgb(cfg != null ? cfg.AccentHex : "#D5B477");
             object bs = null, be = null, bRng = null, bdrs = null, edge = null, names = null;
             try
             {
@@ -1102,10 +1205,10 @@ namespace LeonardoEngineerStudio
                 edge = OfficeComEngine.ComGet(bdrs, "Item", 9); // xlEdgeBottom
                 OfficeComEngine.ComSet(edge, "LineStyle", 1);
                 OfficeComEngine.ComSet(edge, "Weight", 2);
-                OfficeComEngine.ComSet(edge, "Color", ColorTranslator.ToOle(Color.FromArgb(213, 180, 119)));
+                OfficeComEngine.ComSet(edge, "Color", accentOle);
 
                 names = OfficeComEngine.ComGet(ws, "Names");
-                string wsNameEsc = (Convert.ToString(OfficeComEngine.ComGet(ws, "Name")) ?? "Sheet1").Replace("'", "''");
+                string wsNameEsc = (sheetName ?? "Sheet1").Replace("'", "''");
                 string refersFormula = "='" + wsNameEsc + "'!" + ToA1Range(bannerRow, firstCol, bannerRow, lastCol);
                 try { OfficeComEngine.ComCall(names, "Add", BannerNameConst, refersFormula); } catch { }
             }
@@ -1132,6 +1235,77 @@ namespace LeonardoEngineerStudio
             s = System.Text.RegularExpressions.Regex.Replace(s, @"(?i)\{page\}\s*/\s*\{pages\}", "");
             s = System.Text.RegularExpressions.Regex.Replace(s, @"(?i)\{page\}|\{pages\}", "");
             return s.Trim().Trim('·', '|', '-').Trim();
+        }
+
+        private static string ExpandAndWrapBannerText(string raw, string fileBase, string sheetName, int maxChars, bool allowWrap, out int lineCount)
+        {
+            lineCount = 1;
+            if (string.IsNullOrWhiteSpace(raw)) return "";
+
+            // Expand placeholders
+            string s = raw
+                .Replace("{FILE}", fileBase ?? "")
+                .Replace("{DATE}", DateTime.Now.ToString("yyyy-MM-dd"))
+                .Replace("{SHEET}", sheetName ?? "");
+
+            // Strip {PAGE}/{PAGES} cleanly for in-cell banner (page numbers go to RightFooter)
+            s = System.Text.RegularExpressions.Regex.Replace(s, @"(?i)[·\|\-\s]*page\s*\{page\}\s*/\s*\{pages\}", "");
+            s = System.Text.RegularExpressions.Regex.Replace(s, @"(?i)\{page\}\s*/\s*\{pages\}", "");
+            s = System.Text.RegularExpressions.Regex.Replace(s, @"(?i)\{page\}|\{pages\}", "");
+            s = s.Trim().Trim('·', '|', '-').Trim();
+
+            if (string.IsNullOrEmpty(s)) return "";
+
+            // Preserve explicit \n line breaks
+            string[] explicitLines = s.Split(new string[] { "\\n", "\n" }, StringSplitOptions.None);
+            List<string> resultLines = new List<string>();
+            int effectiveMax = maxChars > 8 ? maxChars : 36;
+
+            for (int i = 0; i < explicitLines.Length; i++)
+            {
+                string line = explicitLines[i].Trim();
+                if (string.IsNullOrEmpty(line))
+                {
+                    resultLines.Add("");
+                    continue;
+                }
+
+                // Word-wrap if allowWrap and line > maxChars
+                if (allowWrap && line.Length > effectiveMax)
+                {
+                    string[] words = line.Split(new char[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
+                    StringBuilder curLine = new StringBuilder();
+                    for (int w = 0; w < words.Length; w++)
+                    {
+                        if (curLine.Length == 0)
+                        {
+                            curLine.Append(words[w]);
+                        }
+                        else if (curLine.Length + 1 + words[w].Length <= effectiveMax)
+                        {
+                            curLine.Append(" ");
+                            curLine.Append(words[w]);
+                        }
+                        else
+                        {
+                            resultLines.Add(curLine.ToString());
+                            curLine.Clear();
+                            curLine.Append(words[w]);
+                        }
+                    }
+                    if (curLine.Length > 0)
+                    {
+                        resultLines.Add(curLine.ToString());
+                    }
+                }
+                else
+                {
+                    resultLines.Add(line);
+                }
+            }
+
+            lineCount = resultLines.Count;
+            return string.Join("\n", resultLines.ToArray());
         }
 
         private static string JoinNonEmpty(string sep, params string[] parts)
