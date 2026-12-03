@@ -873,14 +873,21 @@ namespace LeonardoEngineerStudio
                     }
                     await ApplyExcelPrintToFileAsync(targetFileId, p);
                 }
-                else if (action == "toggleWidePrintStudio")
+                else if (action == "toggleWidePrintStudio" || action == "setWidePrintStudio")
                 {
-                    _widePrintStudio = !_widePrintStudio;
+                    if (action == "setWidePrintStudio" && msg.ContainsKey("wide") && msg["wide"] != null)
+                    {
+                        _widePrintStudio = Convert.ToBoolean(msg["wide"]);
+                    }
+                    else
+                    {
+                        _widePrintStudio = !_widePrintStudio;
+                    }
                     try
                     {
                         if (_widePrintStudio)
                         {
-                            int targetDist = Math.Max(420, Math.Min(_split.Width - 260, (int)(_split.Width * 0.78)));
+                            int targetDist = Math.Max(420, Math.Min(_split.Width - 180, (int)(_split.Width * 0.86)));
                             _split.SplitterDistance = targetDist;
                         }
                         else
@@ -2512,7 +2519,7 @@ namespace LeonardoEngineerStudio
                     {
                         ExcelWorkbookPrintPlan customPlan = null;
                         _excelPrintPlans.TryGetValue(job.Id, out customPlan);
-                        bool applyHeaderNow = string.IsNullOrEmpty(job.OutputPath) || !File.Exists(job.OutputPath);
+                        bool applyHeaderNow = string.IsNullOrEmpty(job.OutputPath) || !File.Exists(job.OutputPath) || (hdrCfg != null && hdrCfg.Enabled && hdrCfg.ApplyExcel);
                         res = ExcelPrintStudioEngine.PrintExcelWithPlanCom(srcFile, customPlan, fileOpt, hdrCfg, applyHeaderNow, delegate(string m) { AddLogSafe(m); });
                     }
                     else if (OfficeComEngine.IsWordExtension(job.Extension))

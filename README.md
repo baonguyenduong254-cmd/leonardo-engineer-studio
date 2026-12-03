@@ -1,4 +1,4 @@
-# Leonardo Engineer Studio v2.2.0
+# Leonardo Engineer Studio v2.2.1
 
 **VI:** Bộ công cụ kỹ thuật độc lập trên Windows để dịch bản vẽ CAD, Excel, Word bằng AI (ChatGPT & Claude), quản lý vùng in theo **Excel Page Break View**, **Live PDF Preview**, gắn Header kèm Logo ngay đầu bảng tính, và xuất PDF chuẩn nét.  
 **EN:** A standalone Windows engineering suite for CAD, Excel & Word AI translation (ChatGPT & Claude), interactive **Excel Page Break View**, **Live PDF Preview**, table-anchored logo headers, and multi-format PDF printing.
@@ -48,7 +48,7 @@
 # 2. Biên dịch single-file LeonardoEngineerStudio.exe (C# 5.0 / .NET 4.8)
 .\build.ps1
 
-# 3. Chạy bộ kiểm thử tự động 27 bước (CAD, Excel Page Break View, Table Header, Live PDF, Word COM)
+# 3. Chạy bộ kiểm thử tự động 28 bước (CAD, Excel Page Break View, Selective Sheets, Table Header, Live PDF, Word COM)
 .\LeonardoEngineerStudio.exe --selftest
 ```
 
@@ -56,4 +56,4 @@
 
 ## Cập nhật trực tuyến / Online Auto-Update
 
-Trong ứng dụng, bấm nút **`v2.2.0 · Update`** ở góc trên để kiểm tra và tự động tải phiên bản mới nhất từ [`baonguyenduong254-cmd/leonardo-engineer-studio`](https://github.com/baonguyenduong254-cmd/leonardo-engineer-studio/releases).
+Trong ứng dụng, bấm nút **`v2.2.1 · Update`** ở góc trên để kiểm tra và tự động tải phiên bản mới nhất từ [`baonguyenduong254-cmd/leonardo-engineer-studio`](https://github.com/baonguyenduong254-cmd/leonardo-engineer-studio/releases).

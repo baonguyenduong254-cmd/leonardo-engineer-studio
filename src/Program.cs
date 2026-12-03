@@ -968,9 +968,103 @@ namespace LeonardoEngineerStudio
                         return 44;
                     }
                     Console.WriteLine(string.Format("[27] Selective Excel PDF Print (Custom PrintArea + H/V Breaks + Table-Top Logo) PASS ({0:N0} bytes)!", new FileInfo(pbPdfOut).Length));
+
+                    // 28. Strict Selective Sheet Exclusion (Unticked sheets MUST NEVER be printed!)
+                    string threeSheetXlsx = Path.Combine(tempDir, "three_sheets_sel.xlsx");
+                    BuildThreeSheetExcelTestWorkbook(threeSheetXlsx);
+                    ExcelWorkbookInspectResult insp3 = ExcelPrintStudioEngine.InspectExcelForPrintCom(threeSheetXlsx);
+                    if (!insp3.Success || insp3.Sheets.Count != 3)
+                    {
+                        Console.WriteLine("FAIL [28]: Inspect 3-sheet workbook failed.");
+                        return 45;
+                    }
+
+                    // 28a: Tick ONLY Sheet 2 ("Bang_B")
+                    ExcelWorkbookPrintPlan pOnlyB = new ExcelWorkbookPrintPlan { FilePath = threeSheetXlsx };
+                    for (int sIdx = 0; sIdx < insp3.Sheets.Count; sIdx++)
+                    {
+                        ExcelSheetInspectData sh = insp3.Sheets[sIdx];
+                        pOnlyB.Sheets.Add(new ExcelSheetPrintPlan
+                        {
+                            SheetIndex = sh.SheetIndex,
+                            SheetName = sh.SheetName,
+                            Included = string.Equals(sh.SheetName, "Bang_B", StringComparison.OrdinalIgnoreCase),
+                            FirstRow = sh.AutoFirstRow, FirstCol = sh.AutoFirstCol, LastRow = sh.AutoLastRow, LastCol = sh.AutoLastCol
+                        });
+                    }
+                    string pdfOnlyB = Path.Combine(tempDir, "only_B.pdf");
+                    pbOpt.OutputPdfPath = pdfOnlyB;
+                    CadPrintResult rOnlyB = ExcelPrintStudioEngine.PrintExcelWithPlanCom(threeSheetXlsx, pOnlyB, pbOpt, pbHdr, false, null);
+                    if (!rOnlyB.Success || rOnlyB.Message.IndexOf("(1 sheet)", StringComparison.OrdinalIgnoreCase) < 0 || !File.Exists(pdfOnlyB) || new FileInfo(pdfOnlyB).Length < 2048)
+                    {
+                        Console.WriteLine("FAIL [28a]: Tick-only Bang_B failed: " + rOnlyB.Message);
+                        return 45;
+                    }
+
+                    // 28b: Tick ZERO sheets -> MUST refuse export
+                    ExcelWorkbookPrintPlan pNone = new ExcelWorkbookPrintPlan { FilePath = threeSheetXlsx };
+                    for (int sIdx = 0; sIdx < insp3.Sheets.Count; sIdx++)
+                    {
+                        ExcelSheetInspectData sh = insp3.Sheets[sIdx];
+                        pNone.Sheets.Add(new ExcelSheetPrintPlan { SheetIndex = sh.SheetIndex, SheetName = sh.SheetName, Included = false });
+                    }
+                    pbOpt.OutputPdfPath = Path.Combine(tempDir, "none_sel.pdf");
+                    CadPrintResult rNone = ExcelPrintStudioEngine.PrintExcelWithPlanCom(threeSheetXlsx, pNone, pbOpt, pbHdr, false, null);
+                    if (rNone.Success)
+                    {
+                        Console.WriteLine("FAIL [28b]: Zero ticked sheets should fail instead of exporting!");
+                        return 45;
+                    }
+
+                    // 28c: Tick A & C (skip middle Sheet B) -> MUST export exactly 2 sheets
+                    ExcelWorkbookPrintPlan pAC = new ExcelWorkbookPrintPlan { FilePath = threeSheetXlsx };
+                    for (int sIdx = 0; sIdx < insp3.Sheets.Count; sIdx++)
+                    {
+                        ExcelSheetInspectData sh = insp3.Sheets[sIdx];
+                        pAC.Sheets.Add(new ExcelSheetPrintPlan
+                        {
+                            SheetIndex = sh.SheetIndex,
+                            SheetName = sh.SheetName,
+                            Included = !string.Equals(sh.SheetName, "Bang_B", StringComparison.OrdinalIgnoreCase),
+                            FirstRow = sh.AutoFirstRow, FirstCol = sh.AutoFirstCol, LastRow = sh.AutoLastRow, LastCol = sh.AutoLastCol
+                        });
+                    }
+                    string pdfAC = Path.Combine(tempDir, "only_AC.pdf");
+                    pbOpt.OutputPdfPath = pdfAC;
+                    CadPrintResult rAC = ExcelPrintStudioEngine.PrintExcelWithPlanCom(threeSheetXlsx, pAC, pbOpt, pbHdr, false, null);
+                    if (!rAC.Success || rAC.Message.IndexOf("(2 sheet)", StringComparison.OrdinalIgnoreCase) < 0 || !File.Exists(pdfAC) || new FileInfo(pdfAC).Length < 2048)
+                    {
+                        Console.WriteLine("FAIL [28c]: Tick A+C failed: " + rAC.Message);
+                        return 45;
+                    }
+
+                    // 28d: Explicit plan omitting Sheet C -> Sheet C MUST NOT fall back to Included=true
+                    ExcelWorkbookPrintPlan pOmit = new ExcelWorkbookPrintPlan { FilePath = threeSheetXlsx };
+                    pOmit.Sheets.Add(new ExcelSheetPrintPlan
+                    {
+                        SheetIndex = insp3.Sheets[0].SheetIndex,
+                        SheetName = insp3.Sheets[0].SheetName,
+                        Included = true,
+                        FirstRow = insp3.Sheets[0].AutoFirstRow, FirstCol = insp3.Sheets[0].AutoFirstCol,
+                        LastRow = insp3.Sheets[0].AutoLastRow, LastCol = insp3.Sheets[0].AutoLastCol
+                    });
+                    pOmit.Sheets.Add(new ExcelSheetPrintPlan
+                    {
+                        SheetIndex = insp3.Sheets[1].SheetIndex,
+                        SheetName = insp3.Sheets[1].SheetName,
+                        Included = false
+                    });
+                    pbOpt.OutputPdfPath = Path.Combine(tempDir, "omit_C.pdf");
+                    CadPrintResult rOmit = ExcelPrintStudioEngine.PrintExcelWithPlanCom(threeSheetXlsx, pOmit, pbOpt, pbHdr, false, null);
+                    if (!rOmit.Success || rOmit.Message.IndexOf("(1 sheet)", StringComparison.OrdinalIgnoreCase) < 0)
+                    {
+                        Console.WriteLine("FAIL [28d]: Omitted sheet leaked into export: " + rOmit.Message);
+                        return 45;
+                    }
+                    Console.WriteLine("[28] Strict Selective Sheet Exclusion (1-of-3, 0-of-3 block, 2-of-3, omitted sheet skip) PASS!");
                 }
 
-                Console.WriteLine("=== ALL 27 SELF-TESTS PASSED ===");
+                Console.WriteLine("=== ALL 28 SELF-TESTS PASSED ===");
                 return 0;
             }
             catch (Exception ex)
@@ -1259,6 +1353,59 @@ namespace LeonardoEngineerStudio
                 }
             }
             return "";
+        }
+
+        private static void BuildThreeSheetExcelTestWorkbook(string dstPath)
+        {
+            Type xlType = Type.GetTypeFromProgID("Excel.Application", true);
+            object app = null, books = null, wb = null, sheets = null;
+            try
+            {
+                app = Activator.CreateInstance(xlType);
+                TestComSet(app, "Visible", false);
+                TestComSet(app, "DisplayAlerts", false);
+                books = TestComGet(app, "Workbooks");
+                wb = TestComCall(books, "Add");
+                sheets = TestComGet(wb, "Worksheets");
+
+                object ws1 = TestComGet(sheets, "Item", 1);
+                TestComSet(ws1, "Name", "Bang_A");
+                object ws2 = TestComCall(sheets, "Add", Type.Missing, ws1);
+                TestComSet(ws2, "Name", "Bang_B");
+                object ws3 = TestComCall(sheets, "Add", Type.Missing, ws2);
+                TestComSet(ws3, "Name", "Bang_C");
+
+                object[] arr = new object[] { ws1, ws2, ws3 };
+                string[] labels = new string[] { "Sheet A Data", "Sheet B Data", "Sheet C Data" };
+                for (int idx = 0; idx < 3; idx++)
+                {
+                    object ws = arr[idx];
+                    for (int r = 1; r <= 5; r++)
+                    {
+                        for (int c = 1; c <= 4; c++)
+                        {
+                            object cell = TestComGet(ws, "Cells", r, c);
+                            TestComSet(cell, "Value2", r == 1 ? labels[idx] : (object)(r * 10 + c));
+                            object bdrs = TestComGet(cell, "Borders");
+                            TestComSet(bdrs, "LineStyle", 1);
+                            Marshal.FinalReleaseComObject(bdrs);
+                            Marshal.FinalReleaseComObject(cell);
+                        }
+                    }
+                    Marshal.FinalReleaseComObject(ws);
+                }
+
+                if (File.Exists(dstPath)) File.Delete(dstPath);
+                TestComCall(wb, "SaveAs", Path.GetFullPath(dstPath), 51);
+                TestComCall(wb, "Close", false);
+            }
+            finally
+            {
+                if (sheets != null) try { Marshal.FinalReleaseComObject(sheets); } catch { }
+                if (wb != null) try { Marshal.FinalReleaseComObject(wb); } catch { }
+                if (books != null) try { Marshal.FinalReleaseComObject(books); } catch { }
+                if (app != null) { try { TestComCall(app, "Quit"); } catch { } try { Marshal.FinalReleaseComObject(app); } catch { } }
+            }
         }
 
         private static string BuildSampleDxf()

@@ -342,23 +342,52 @@
     display: flex; flex-wrap: wrap; gap: 5px; margin-bottom: 8px;
   }
   .pb-sheet-tab {
-    display: inline-flex; align-items: center; gap: 5px; padding: 4px 8px;
+    display: inline-flex; align-items: center; gap: 5px; padding: 4px 9px;
     border-radius: 7px; border: 1px solid var(--hg-border);
     background: var(--hg-surface-recessed); font-size: 11px; cursor: pointer;
+    transition: all 120ms ease;
   }
   .pb-sheet-tab.active {
-    border-color: var(--hg-border-strong); background: var(--hg-gold-dim); color: var(--hg-gold-bright);
+    border-color: var(--hg-border-strong); background: var(--hg-gold-dim); color: var(--hg-gold-bright); font-weight: 700;
   }
-  .pb-sheet-tab.is-empty { opacity: 0.58; }
-  .pb-sheet-tab input { accent-color: var(--hg-gold); cursor: pointer; }
+  .pb-sheet-tab.unticked { opacity: 0.52; }
+  .pb-sheet-tab.unticked .pb-sheet-name { text-decoration: line-through; color: var(--hg-muted); }
+  .pb-sheet-tab input { accent-color: var(--hg-gold); cursor: pointer; width: 14px; height: 14px; }
   .pb-empty-tag {
     font-size: 9px; padding: 1px 5px; border-radius: 99px;
     background: rgba(148,163,184,0.18); color: var(--hg-muted);
   }
-  .pb-grid-wrap {
-    max-height: 410px; overflow: auto; border: 1px solid var(--hg-border-hover);
-    border-radius: 8px; background: #18171c; position: relative; user-select: none;
+
+  /* FULL-VIEWPORT EXCEL PAGE BREAK MODAL */
+  .pb-modal {
+    position: fixed; inset: 0; z-index: 900; display: none; flex-direction: column;
+    background: var(--hg-bg); color: var(--hg-text);
   }
+  .pb-modal.open { display: flex; }
+  .pb-modal-top {
+    display: flex; align-items: center; flex-wrap: wrap; gap: 8px;
+    padding: 8px 12px; background: var(--hg-surface); border-bottom: 1px solid var(--hg-border-hover);
+  }
+  .pb-modal-body {
+    flex: 1; min-height: 0; display: flex; flex-direction: column; padding: 8px 12px; gap: 6px;
+  }
+  .pb-modal-foot {
+    display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px;
+    padding: 7px 12px; background: var(--hg-surface); border-top: 1px solid var(--hg-border);
+  }
+  .pb-unticked-banner {
+    display: none; align-items: center; justify-content: space-between; gap: 8px;
+    padding: 6px 10px; border-radius: 7px; font-size: 11.5px; font-weight: 600;
+    background: rgba(248,113,113,0.14); border: 1px solid rgba(248,113,113,0.45); color: #FCA5A5;
+  }
+  .pb-unticked-banner.show { display: flex; }
+  .pb-grid-wrap {
+    flex: 1; min-height: 260px; overflow: auto; border: 1px solid var(--hg-border-hover);
+    border-radius: 8px; background: #141318; position: relative; user-select: none;
+  }
+  .pb-grid-wrap.sheet-muted .pb-table { opacity: 0.42; }
+  .pb-scale-sizer { position: relative; transform-origin: top left; }
+  .pb-scale-layer { position: relative; transform-origin: top left; display: inline-block; }
   .pb-table {
     border-collapse: collapse; table-layout: fixed; font-family: 'Segoe UI', Arial, sans-serif; font-size: 10.5px;
   }
@@ -383,29 +412,16 @@
   .pb-row-hdr:hover { background: #2f2c38; color: var(--hg-gold-bright); }
   .pb-row-hdr.has-hbrk { border-top: 3px solid #38bdf8; color: #38bdf8; }
   .pb-cell {
-    height: 21px; padding: 1px 4px; position: relative; cursor: crosshair;
-    background: #1d1c22; color: #64616d; border: 1px solid #2c2934;
+    height: 21px; padding: 1px 4px; position: relative; cursor: cell;
+    background: #1d1c22; color: #5b5865; border: 1px solid #2b2833;
   }
   .pb-cell.in-area {
-    background: #fafafa; color: #18181b; border-color: #e2e8f0;
+    background: #ffffff; color: #18181b; border-color: #e2e8f0;
   }
   .pb-cell.in-area.b-l { border-left: 1px solid #334155; }
   .pb-cell.in-area.b-t { border-top: 1px solid #334155; }
   .pb-cell.in-area.b-r { border-right: 1px solid #334155; }
   .pb-cell.in-area.b-b { border-bottom: 1px solid #334155; }
-  .pb-cell.pa-t { border-top: 2px solid #0ea5e9 !important; }
-  .pb-cell.pa-b { border-bottom: 2px solid #0ea5e9 !important; }
-  .pb-cell.pa-l { border-left: 2px solid #0ea5e9 !important; }
-  .pb-cell.pa-r { border-right: 2px solid #0ea5e9 !important; }
-  .pb-cell.brk-h-man { border-top: 2.5px solid #2563eb !important; }
-  .pb-cell.brk-v-man { border-left: 2.5px solid #2563eb !important; }
-  .pb-cell.brk-h-auto { border-top: 2px dashed #38bdf8 !important; }
-  .pb-cell.brk-v-auto { border-left: 2px dashed #38bdf8 !important; }
-  .pb-page-tag {
-    display: inline-block; position: absolute; right: 2px; top: 1px; z-index: 2;
-    font-size: 9px; font-weight: 800; color: rgba(37, 99, 235, 0.85);
-    background: rgba(219, 234, 254, 0.88); padding: 0 4px; border-radius: 3px; pointer-events: none;
-  }
   .pb-banner-cell {
     background: #fffbeb !important; color: #1e293b !important;
     border-top: 2px solid #0ea5e9 !important; border-bottom: 2px solid #d5b477 !important;
@@ -416,8 +432,62 @@
   }
   .pb-banner-zone { display: flex; align-items: center; gap: 5px; font-size: 10.5px; min-width: 0; }
   .pb-banner-zone img { height: 22px; width: auto; max-width: 68px; object-fit: contain; }
+
+  /* INTERACTIVE EXCEL OVERLAY (EDGES, BREAKS, WATERMARKS) */
+  .pb-overlay { position: absolute; inset: 0; pointer-events: none; z-index: 5; }
+  .pb-edge-hit {
+    position: absolute; pointer-events: auto; z-index: 8;
+  }
+  .pb-edge-hit.h { height: 10px; margin-top: -5px; cursor: ns-resize; }
+  .pb-edge-hit.v { width: 10px; margin-left: -5px; cursor: ew-resize; }
+  .pb-edge-bar {
+    position: absolute; background: #0ea5e9; box-shadow: 0 0 6px rgba(14,165,233,0.6);
+  }
+  .pb-edge-hit.h .pb-edge-bar { left: 0; right: 0; top: 3.5px; height: 3px; }
+  .pb-edge-hit.v .pb-edge-bar { top: 0; bottom: 0; left: 3.5px; width: 3px; }
+  .pb-edge-pill {
+    position: absolute; background: #0284c7; border: 1.5px solid #e0f2fe; border-radius: 99px;
+  }
+  .pb-edge-hit.h .pb-edge-pill { width: 28px; height: 6px; left: 50%; top: 2px; margin-left: -14px; }
+  .pb-edge-hit.v .pb-edge-pill { width: 6px; height: 28px; top: 50%; left: 2px; margin-top: -14px; }
+
+  .pb-brk-hit { position: absolute; pointer-events: auto; z-index: 7; }
+  .pb-brk-hit.h { height: 10px; margin-top: -5px; cursor: row-resize; }
+  .pb-brk-hit.v { width: 10px; margin-left: -5px; cursor: col-resize; }
+  .pb-brk-vis { position: absolute; }
+  .pb-brk-hit.h .pb-brk-vis { left: 0; right: 0; top: 4px; height: 0; border-top: 2.5px solid #2563eb; }
+  .pb-brk-hit.h.auto .pb-brk-vis { border-top: 2px dashed #38bdf8; }
+  .pb-brk-hit.v .pb-brk-vis { top: 0; bottom: 0; left: 4px; width: 0; border-left: 2.5px solid #2563eb; }
+  .pb-brk-hit.v.auto .pb-brk-vis { border-left: 2px dashed #38bdf8; }
+
+  .pb-watermark {
+    position: absolute; pointer-events: none; display: flex; align-items: center; justify-content: center;
+    font-size: 22px; font-weight: 800; color: rgba(37, 99, 235, 0.20); letter-spacing: 0.04em;
+    text-shadow: 0 1px 0 rgba(255,255,255,0.45);
+  }
+  .pb-draft-rect {
+    position: absolute; pointer-events: none; border: 2px dashed #f59e0b;
+    background: rgba(14, 165, 233, 0.16); z-index: 9; display: none;
+  }
+  .pb-drag-tip {
+    position: fixed; z-index: 980; pointer-events: none; display: none;
+    padding: 4px 8px; border-radius: 6px; font-size: 11px; font-weight: 700; font-family: var(--font-mono);
+    background: #18181b; color: var(--hg-gold-bright); border: 1px solid var(--hg-gold);
+    box-shadow: 0 4px 12px rgba(0,0,0,0.45);
+  }
+  .pb-ctx-menu {
+    position: fixed; z-index: 990; display: none; min-width: 225px;
+    background: #201e25; border: 1px solid var(--hg-border-strong); border-radius: 8px;
+    padding: 4px; box-shadow: 0 10px 28px rgba(0,0,0,0.65);
+  }
+  .pb-ctx-item {
+    padding: 6px 10px; border-radius: 5px; font-size: 11.5px; color: var(--hg-text);
+    cursor: pointer; display: flex; align-items: center; gap: 7px;
+  }
+  .pb-ctx-item:hover { background: var(--hg-gold-dim); color: var(--hg-gold-bright); }
+  .pb-ctx-sep { height: 1px; background: var(--hg-border); margin: 4px 0; }
   .pb-pdf-frame {
-    width: 100%; height: 470px; border: 1px solid var(--hg-border-hover);
+    width: 100%; flex: 1; min-height: 360px; border: 1px solid var(--hg-border-hover);
     border-radius: 8px; background: #141318;
   }
 </style>
@@ -888,114 +958,24 @@
         <div class="muted-note">Excel mặc định tự bắt đúng vùng bảng tính có khung viền, bỏ qua Sheet trống &amp; gắn Header ngay đầu bảng (không đè chữ).</div>
       </div>
 
-      <!-- INTERACTIVE EXCEL PAGE BREAK VIEW + LIVE PDF PREVIEW + INLINE HEADER EDITOR -->
+      <!-- COMPACT LAUNCHER IN TAB 4 (Opens spacious Full-Viewport Excel Page Break Modal) -->
       <div class="card" id="cardExcelPageBreakStudio">
         <div class="card-title">
           <span>Excel Page Break View &amp; Live PDF Preview</span>
           <div class="row" style="gap:5px;">
             <span class="scope-pill" id="pillPbScope">Excel</span>
             <span class="lock-badge">&#128274; Không có file Excel</span>
-            <button type="button" class="btn btn-sm btn-ghost" id="btnWideStudio" onclick="send('toggleWidePrintStudio')">&#10530; Mở rộng</button>
           </div>
         </div>
         <fieldset class="card-body" id="fsExcelPageBreak">
           <div class="row" style="margin-bottom:8px;">
-            <select id="selPbExcelFile" style="flex:1;" onchange="loadExcelPageBreak(this.value)">
+            <select id="selPbExcelFile" style="flex:1;" onchange="onPbFileDropdownChange(this.value)">
               <option value="">-- Chọn file Excel --</option>
             </select>
-            <button type="button" class="btn btn-sm" onclick="loadExcelPageBreak()">Tải lại bảng</button>
+            <button type="button" class="btn btn-gold" onclick="openPageBreakModal()">&#10530; Mở Page Break Studio (Toàn Màn Hình)</button>
           </div>
-
-          <div class="pb-subtabs">
-            <button type="button" class="pb-subtab active" data-pbmode="grid" onclick="switchPbSubMode('grid')">1. Page Break View</button>
-            <button type="button" class="pb-subtab" data-pbmode="preview" onclick="switchPbSubMode('preview')">2. Xem trước PDF</button>
-            <button type="button" class="pb-subtab" data-pbmode="header" onclick="switchPbSubMode('header')">3. Sửa Header &amp; Lề</button>
-          </div>
-
-          <div class="pb-sheet-tabs" id="pbSheetTabs">
-            <div class="muted-note">Chọn file Excel và bấm "Tải lại bảng" để xem danh sách Sheet, vùng bảng &amp; ngắt trang.</div>
-          </div>
-
-          <div class="row" style="margin-bottom:8px;">
-            <button type="button" class="btn btn-sm" onclick="snapPrintAreaToAuto()" title="Tự phát hiện bảng có viền, loại bỏ vùng nháp bên ngoài">&#127919; Tự bắt bảng</button>
-            <button type="button" class="btn btn-sm btn-ghost" onclick="resetSheetBreaks()">&#8634; Reset Breaks</button>
-            <span id="pbAreaReadout" class="scope-pill" style="margin-left:auto;">Chưa tải</span>
-          </div>
-
-          <div id="pbPaneGrid">
-            <div class="muted-note" style="margin-bottom:5px;">
-              Kéo chuột trên các ô để đặt <b>Print Area</b> · Bấm vào <b>chữ cột (A,B...)</b> hoặc <b>số dòng (1,2...)</b> để đặt/bỏ Page Break xanh dương.
-            </div>
-            <div class="pb-grid-wrap" id="pbGridWrap">
-              <div class="muted-note" style="padding:18px;text-align:center;">Chưa có dữ liệu Sheet. Bấm "Tải lại bảng" hoặc nút "Page Break" ở hàng đợi.</div>
-            </div>
-          </div>
-
-          <div id="pbPanePreview" style="display:none;">
-            <div class="row" style="margin-bottom:6px;justify-content:space-between;">
-              <span class="muted-note" id="pbPreviewStatus">Bấm "Xem trước PDF" để render PDF trực tiếp từ Excel COM.</span>
-            </div>
-            <iframe id="printPdfFrame" class="pb-pdf-frame" src="about:blank"></iframe>
-          </div>
-
-          <div id="pbPaneHeader" style="display:none;">
-            <div class="grid-2" style="margin-bottom:8px;">
-              <label class="toggle-row">
-                <input type="checkbox" id="chkPbHdrEnabled" onchange="syncFromInlineHeader()" />
-                <span>Bật Header cho bảng tính</span>
-              </label>
-              <label class="toggle-row">
-                <input type="checkbox" id="chkPbRepeatBanner" onchange="syncFromInlineHeader()" />
-                <span>Lặp lại mỗi trang in</span>
-              </label>
-            </div>
-            <div class="grid-2" style="margin-bottom:8px;">
-              <div>
-                <div class="muted-note" style="margin-bottom:3px;">Kiểu gắn Header</div>
-                <select id="selPbHdrAnchorMode" onchange="syncFromInlineHeader()">
-                  <option value="TableTop">Bắt ngay đầu bảng (Table-Top)</option>
-                  <option value="PageMargin">Lề trên trang giấy (Page Margin)</option>
-                </select>
-              </div>
-              <div>
-                <div class="muted-note" style="margin-bottom:3px;">Logo Header</div>
-                <div class="row" style="gap:4px;">
-                  <button type="button" class="btn btn-sm btn-gold" onclick="send('pickHeaderLogo')">Chọn Logo</button>
-                  <button type="button" class="btn btn-sm btn-ghost" onclick="send('clearHeaderLogo')">Xóa</button>
-                  <span id="txtPbLogoName" class="muted-note" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">—</span>
-                </div>
-              </div>
-            </div>
-            <div class="grid-2" style="margin-bottom:8px;">
-              <div>
-                <div class="muted-note" style="margin-bottom:3px;">Vị trí Logo</div>
-                <select id="selPbLogoPos" onchange="syncFromInlineHeader()">
-                  <option value="left">Trái (Left)</option>
-                  <option value="center">Giữa (Center)</option>
-                  <option value="right">Phải (Right)</option>
-                </select>
-              </div>
-              <div>
-                <div class="muted-note" style="margin-bottom:3px;">Chiều cao Logo (mm)</div>
-                <input type="number" id="numPbLogoMm" min="4" max="50" value="14" onchange="syncFromInlineHeader()" />
-              </div>
-            </div>
-            <div class="grid-3" style="margin-bottom:8px;">
-              <div><div class="muted-note">Header Trái</div><input type="text" id="txtPbHdrL" onchange="syncFromInlineHeader()" /></div>
-              <div><div class="muted-note">Header Giữa</div><input type="text" id="txtPbHdrC" onchange="syncFromInlineHeader()" /></div>
-              <div><div class="muted-note">Header Phải</div><input type="text" id="txtPbHdrR" onchange="syncFromInlineHeader()" /></div>
-            </div>
-            <div class="grid-3" style="margin-bottom:8px;">
-              <div><div class="muted-note">Font</div><input type="text" id="txtPbHdrFont" onchange="syncFromInlineHeader()" /></div>
-              <div><div class="muted-note">Cỡ chữ (pt)</div><input type="number" id="numPbHdrSize" min="6" max="24" onchange="syncFromInlineHeader()" /></div>
-              <div><div class="muted-note">Màu chữ</div><input type="color" id="colPbHdrColor" onchange="syncFromInlineHeader()" /></div>
-            </div>
-          </div>
-
-          <div class="row" style="margin-top:9px;">
-            <button type="button" class="btn btn-gold" style="flex:1" onclick="previewCurrentExcelPdf()">&#128065; Xem trước PDF (Live Preview)</button>
-            <button type="button" class="btn btn-emerald" onclick="exportCurrentExcelPdf()">&#128424; Xuất PDF File Này</button>
-            <button type="button" class="btn btn-ghost" onclick="applyPlanToExcelFile()" title="Ghi Header đầu bảng + Print Area + Page Break vào file Excel">&#128190; Lưu vào Excel</button>
+          <div class="muted-note" id="pbCompactSummary">
+            Bấm <b>Mở Page Break Studio</b> (hoặc nút <b>Page Break</b> ở mỗi file) để kéo viền xanh <b>Print Area</b>, kéo đường <b>Ngắt trang</b> như trên Excel, chọn đúng các Sheet cần in và xem trước PDF trực tiếp.
           </div>
         </fieldset>
       </div>
@@ -1007,6 +987,139 @@
       </div>
     </div>
   </div>
+
+  <!-- FULL-VIEWPORT EXCEL PAGE BREAK VIEW & LIVE PDF PREVIEW MODAL -->
+  <div class="pb-modal" id="pbStudioModal">
+    <div class="pb-modal-top">
+      <button type="button" class="btn btn-sm btn-ghost" onclick="closePageBreakModal()">&#8592; Quay lại</button>
+      <select id="selPbModalFile" style="max-width:210px;" onchange="loadExcelPageBreak(this.value)">
+        <option value="">-- Chọn file Excel --</option>
+      </select>
+      <div class="pb-subtabs" style="margin:0;border:0;padding:0;">
+        <button type="button" class="pb-subtab active" data-pbmode="grid" onclick="switchPbSubMode('grid')">1. Page Break View</button>
+        <button type="button" class="pb-subtab" data-pbmode="preview" onclick="switchPbSubMode('preview')">2. Xem trước PDF</button>
+        <button type="button" class="pb-subtab" data-pbmode="header" onclick="switchPbSubMode('header')">3. Sửa Header &amp; Lề</button>
+      </div>
+      <div class="row" style="margin-left:auto;gap:5px;">
+        <button type="button" class="btn btn-sm" onclick="snapPrintAreaToAuto()" title="Tự phát hiện bảng có viền">&#127919; Tự bắt bảng</button>
+        <button type="button" class="btn btn-sm btn-ghost" onclick="resetSheetBreaks()">&#8634; Reset Breaks</button>
+        <span id="pbAreaReadout" class="scope-pill">Chưa tải</span>
+        <button type="button" class="btn btn-sm btn-ghost" onclick="closePageBreakModal()" title="Đóng (Esc)">&#10005;</button>
+      </div>
+    </div>
+
+    <div class="pb-modal-body">
+      <div id="pbUntickedBanner" class="pb-unticked-banner">
+        <span>&#9940; Sheet này đang KHÔNG được tick — sẽ bị bỏ qua hoàn toàn khi Xem trước &amp; Xuất PDF.</span>
+        <button type="button" class="btn btn-sm btn-gold" onclick="tickCurrentSheetNow()">&#10003; Tick để in Sheet này</button>
+      </div>
+
+      <div id="pbPaneGrid" style="display:flex;flex-direction:column;flex:1;min-height:0;gap:5px;">
+        <div class="row" style="justify-content:space-between;font-size:11px;color:var(--hg-text-soft);">
+          <span>Kéo <b>viền xanh Print Area</b> hoặc kéo trực tiếp các ô · Kéo <b>đường Ngắt trang xanh dương</b> (hoặc Click phải ô để mở Menu Excel).</span>
+          <div class="row" style="gap:4px;">
+            <span>Zoom:</span>
+            <button type="button" class="btn btn-sm btn-ghost" onclick="stepGridZoom(-15)">&#8722;</button>
+            <input type="range" id="rngPbGridZoom" min="50" max="150" value="100" style="width:85px;" oninput="setGridZoom(this.value)" />
+            <button type="button" class="btn btn-sm btn-ghost" onclick="stepGridZoom(15)">+</button>
+            <span id="lblPbGridZoom" style="font-family:var(--font-mono);min-width:36px;">100%</span>
+          </div>
+        </div>
+        <div class="pb-grid-wrap" id="pbGridWrap">
+          <div class="muted-note" style="padding:24px;text-align:center;">Đang tải bảng tính...</div>
+        </div>
+      </div>
+
+      <div id="pbPanePreview" style="display:none;flex-direction:column;flex:1;min-height:0;gap:6px;">
+        <div class="row" style="justify-content:space-between;">
+          <span class="muted-note" id="pbPreviewStatus">Bấm "Xem trước PDF" để render PDF trực tiếp từ Excel COM.</span>
+          <button type="button" class="btn btn-sm" onclick="switchPbSubMode('grid')">&#8592; Sửa lại Page Break</button>
+        </div>
+        <iframe id="printPdfFrame" class="pb-pdf-frame" src="about:blank"></iframe>
+      </div>
+
+      <div id="pbPaneHeader" style="display:none;overflow:auto;padding-right:4px;">
+        <div class="card">
+          <div class="card-title"><span>Sửa Header &amp; Logo (Gắn đầu bảng hoặc Lề trang)</span></div>
+          <div class="grid-2" style="margin-bottom:8px;">
+            <label class="toggle-row">
+              <input type="checkbox" id="chkPbHdrEnabled" onchange="syncFromInlineHeader()" />
+              <span>Bật Header cho bảng tính</span>
+            </label>
+            <label class="toggle-row">
+              <input type="checkbox" id="chkPbRepeatBanner" onchange="syncFromInlineHeader()" />
+              <span>Lặp lại Header mỗi trang in</span>
+            </label>
+          </div>
+          <div class="grid-2" style="margin-bottom:8px;">
+            <div>
+              <div class="muted-note" style="margin-bottom:3px;">Kiểu gắn Header</div>
+              <select id="selPbHdrAnchorMode" onchange="syncFromInlineHeader()">
+                <option value="TableTop">Bắt ngay đầu bảng (Table-Top · Khuyên dùng)</option>
+                <option value="PageMargin">Lề trên trang giấy (Page Margin)</option>
+              </select>
+            </div>
+            <div>
+              <div class="muted-note" style="margin-bottom:3px;">Logo Header</div>
+              <div class="row" style="gap:4px;">
+                <button type="button" class="btn btn-sm btn-gold" onclick="send('pickHeaderLogo')">Chọn Logo</button>
+                <button type="button" class="btn btn-sm btn-ghost" onclick="send('clearHeaderLogo')">Xóa</button>
+                <span id="txtPbLogoName" class="muted-note" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">—</span>
+              </div>
+            </div>
+          </div>
+          <div class="grid-2" style="margin-bottom:8px;">
+            <div>
+              <div class="muted-note" style="margin-bottom:3px;">Vị trí Logo</div>
+              <select id="selPbLogoPos" onchange="syncFromInlineHeader()">
+                <option value="left">Trái (Left)</option>
+                <option value="center">Giữa (Center)</option>
+                <option value="right">Phải (Right)</option>
+              </select>
+            </div>
+            <div>
+              <div class="muted-note" style="margin-bottom:3px;">Chiều cao Logo (mm)</div>
+              <input type="number" id="numPbLogoMm" min="4" max="50" value="14" onchange="syncFromInlineHeader()" />
+            </div>
+          </div>
+          <div class="grid-3" style="margin-bottom:8px;">
+            <div><div class="muted-note">Header Trái</div><input type="text" id="txtPbHdrL" onchange="syncFromInlineHeader()" /></div>
+            <div><div class="muted-note">Header Giữa</div><input type="text" id="txtPbHdrC" onchange="syncFromInlineHeader()" /></div>
+            <div><div class="muted-note">Header Phải</div><input type="text" id="txtPbHdrR" onchange="syncFromInlineHeader()" /></div>
+          </div>
+          <div class="grid-3" style="margin-bottom:4px;">
+            <div><div class="muted-note">Font</div><input type="text" id="txtPbHdrFont" onchange="syncFromInlineHeader()" /></div>
+            <div><div class="muted-note">Cỡ chữ (pt)</div><input type="number" id="numPbHdrSize" min="6" max="24" onchange="syncFromInlineHeader()" /></div>
+            <div><div class="muted-note">Màu chữ</div><input type="color" id="colPbHdrColor" onchange="syncFromInlineHeader()" /></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- EXCEL-STYLE BOTTOM SHEET BAR WITH RELIABLE CHECKBOXES -->
+      <div class="row" style="align-items:center;gap:6px;flex-wrap:wrap;padding-top:4px;border-top:1px solid var(--hg-border);">
+        <div class="pb-sheet-tabs" id="pbSheetTabs" style="margin:0;flex:1;"></div>
+        <div class="row" style="gap:4px;">
+          <span class="scope-pill" id="pbSelectedCount">Sẽ in: 0/0 Sheet</span>
+          <button type="button" class="btn btn-sm btn-ghost" onclick="selectOnlyActiveSheet()">Chỉ Sheet này</button>
+          <button type="button" class="btn btn-sm btn-ghost" onclick="selectAllNonEmptySheets()">Chọn tất cả</button>
+          <button type="button" class="btn btn-sm btn-ghost" onclick="unselectAllSheets()">Bỏ hết</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="pb-modal-foot">
+      <span class="muted-note">Chỉ các Sheet được tick mới được xem trước &amp; xuất PDF.</span>
+      <div class="row" style="gap:6px;">
+        <button type="button" class="btn btn-gold" id="btnPbPreviewPdf" onclick="previewCurrentExcelPdf()">&#128065; Xem trước PDF (Live Preview)</button>
+        <button type="button" class="btn btn-emerald" id="btnPbExportPdf" onclick="exportCurrentExcelPdf()">&#128424; Xuất PDF Các Sheet Đã Tick</button>
+        <button type="button" class="btn btn-ghost" onclick="applyPlanToExcelFile()">&#128190; Lưu Header &amp; Print Area vào Excel</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- FLOATING TOOLTIP & RIGHT-CLICK EXCEL CONTEXT MENU -->
+  <div class="pb-drag-tip" id="pbDragTip"></div>
+  <div class="pb-ctx-menu" id="pbCtxMenu"></div>
 
   <!-- ACTIVITY LOG -->
   <div class="log-drawer">
@@ -1303,11 +1416,18 @@
   }
 
   function printAllDwgs() {
+    if (pbState.fileId && pbState.sheets && pbState.sheets.length > 0) {
+      persistCurrentPlan();
+    }
     send('printPdf', { printOptions: collectPrintOptions(), settings: collectSettings() });
   }
 
   function printSingleDwg(fileId) {
-    send('printPdf', { fileId: fileId, printOptions: collectPrintOptions(), settings: collectSettings() });
+    const extra = { fileId: fileId, printOptions: collectPrintOptions(), settings: collectSettings() };
+    if (pbState.fileId === fileId && pbState.sheets && pbState.sheets.length > 0) {
+      extra.plan = buildFullPlanPayload();
+    }
+    send('printPdf', extra);
   }
 
   function renderPresets() {
@@ -1645,9 +1765,6 @@
     setChk('chkFitPaper', po.FitToPaper !== false);
     setChk('chkCenterPlot', po.CenterPlot !== false);
 
-    const btnWide = document.getElementById('btnWideStudio');
-    if (btnWide) btnWide.textContent = s.widePrintStudio ? '⤡ Thu gọn' : '⤢ Mở rộng';
-
     applyFeatureLocks(s);
     renderPresets();
     renderLayers();
@@ -1656,7 +1773,9 @@
     renderLayoutAudit();
     renderReview();
     renderRecentPdfs(s.recentPdfs || []);
-    renderPbGrid();
+    if (document.getElementById('pbStudioModal').classList.contains('open')) {
+      renderPbGrid();
+    }
 
     const logsBox = document.getElementById('logsBox');
     logsBox.innerHTML = (s.logs || []).map(l => `<div class="log-line">${esc(l)}</div>`).join('');
@@ -1713,17 +1832,26 @@
   function setValForced(id, v) { const el = document.getElementById(id); if (el) el.value = v || ''; }
 
   function updatePbFileSelector(jobs) {
-    const sel = document.getElementById('selPbExcelFile');
-    if (!sel) return;
     const xlJobs = (jobs || []).filter(j => XL_EXTS.has((j.Extension || '').toLowerCase()));
-    const prev = sel.value || pbState.fileId;
-    sel.innerHTML = xlJobs.length === 0
+    const prev = (document.getElementById('selPbExcelFile') && document.getElementById('selPbExcelFile').value) || pbState.fileId;
+    const optsHtml = xlJobs.length === 0
       ? '<option value="">-- Chưa có file Excel nào --</option>'
       : xlJobs.map(j => `<option value="${escAttr(j.Id)}">${esc(j.FileName)}</option>`).join('');
-    if (xlJobs.length > 0) {
-      const match = xlJobs.find(j => j.Id === prev) ? prev : xlJobs[0].Id;
-      sel.value = match;
-    }
+    ['selPbExcelFile', 'selPbModalFile'].forEach(sid => {
+      const el = document.getElementById(sid);
+      if (!el) return;
+      el.innerHTML = optsHtml;
+      if (xlJobs.length > 0) {
+        const match = xlJobs.find(j => j.Id === prev) ? prev : xlJobs[0].Id;
+        el.value = match;
+      }
+    });
+  }
+
+  function onPbFileDropdownChange(fid) {
+    const m = document.getElementById('selPbModalFile');
+    if (m) m.value = fid || '';
+    if (fid && pbState.fileId !== fid) loadExcelPageBreak(fid);
   }
 
   function maybeAutoLoadFirstExcel() {
@@ -1734,38 +1862,83 @@
     }
   }
 
-  function openPageBreakFor(fileId) {
-    document.querySelectorAll('.tab').forEach(x => x.classList.remove('active'));
-    document.querySelectorAll('.section').forEach(x => x.classList.remove('active'));
-    const pt = document.querySelector('.tab[data-tab="print"]');
-    if (pt) pt.classList.add('active');
-    const sec = document.getElementById('tab-print');
-    if (sec) sec.classList.add('active');
+  function openPageBreakModal(fileId) {
     const sel = document.getElementById('selPbExcelFile');
-    if (sel) sel.value = fileId;
-    loadExcelPageBreak(fileId);
+    const fid = fileId || pbState.fileId || (sel && sel.value) || '';
+    if (!fid) return;
+    if (sel) sel.value = fid;
+    const mSel = document.getElementById('selPbModalFile');
+    if (mSel) mSel.value = fid;
+
+    document.getElementById('pbStudioModal').classList.add('open');
+    send('setWidePrintStudio', { wide: true });
+    if (pbState.fileId !== fid || !pbState.sheets || pbState.sheets.length === 0) {
+      loadExcelPageBreak(fid);
+    } else {
+      renderPbSheetTabs();
+      renderPbGrid();
+    }
+  }
+
+  function closePageBreakModal() {
+    hideCtxMenu();
+    document.getElementById('pbStudioModal').classList.remove('open');
+    send('setWidePrintStudio', { wide: false });
+  }
+
+  function openPageBreakFor(fileId) {
+    openPageBreakModal(fileId);
   }
 
   function switchPbSubMode(mode) {
     pbState.subMode = mode;
     document.querySelectorAll('.pb-subtab').forEach(b => b.classList.toggle('active', b.dataset.pbmode === mode));
-    document.getElementById('pbPaneGrid').style.display = (mode === 'grid') ? 'block' : 'none';
-    document.getElementById('pbPanePreview').style.display = (mode === 'preview') ? 'block' : 'none';
+    document.getElementById('pbPaneGrid').style.display = (mode === 'grid') ? 'flex' : 'none';
+    document.getElementById('pbPanePreview').style.display = (mode === 'preview') ? 'flex' : 'none';
     document.getElementById('pbPaneHeader').style.display = (mode === 'header') ? 'block' : 'none';
   }
 
+  function setGridZoom(pct) {
+    const val = Math.max(50, Math.min(150, parseInt(pct || '100', 10)));
+    pbState.gridZoom = val / 100.0;
+    const rng = document.getElementById('rngPbGridZoom');
+    const lbl = document.getElementById('lblPbGridZoom');
+    if (rng) rng.value = String(val);
+    if (lbl) lbl.textContent = val + '%';
+    applyGridZoomScale();
+  }
+
+  function stepGridZoom(delta) {
+    const cur = Math.round((pbState.gridZoom || 1.0) * 100);
+    setGridZoom(cur + delta);
+  }
+
+  function applyGridZoomScale() {
+    const z = pbState.gridZoom || 1.0;
+    const sizer = document.getElementById('pbScaleSizer');
+    const layer = document.getElementById('pbScaleLayer');
+    if (!sizer || !layer || !pbState.geom) return;
+    layer.style.transform = `scale(${z})`;
+    sizer.style.width = Math.ceil(pbState.geom.totalW * z) + 'px';
+    sizer.style.height = Math.ceil(pbState.geom.totalH * z) + 'px';
+  }
+
   function loadExcelPageBreak(fileIdArg) {
-    const sel = document.getElementById('selPbExcelFile');
+    const sel = document.getElementById('selPbModalFile') || document.getElementById('selPbExcelFile');
     const fid = fileIdArg || (sel && sel.value) || '';
     if (!fid) return;
     pbState.fileId = fid;
-    document.getElementById('pbGridWrap').innerHTML = '<div class="muted-note" style="padding:18px;text-align:center;">Đang đọc cấu trúc bảng tính qua Excel COM...</div>';
+    const s1 = document.getElementById('selPbExcelFile');
+    const s2 = document.getElementById('selPbModalFile');
+    if (s1) s1.value = fid;
+    if (s2) s2.value = fid;
+    document.getElementById('pbGridWrap').innerHTML = '<div class="muted-note" style="padding:24px;text-align:center;">Đang đọc cấu trúc bảng tính qua Excel COM...</div>';
     send('inspectExcelPrint', { fileId: fid });
   }
 
   window.onExcelInspectResult = function(res) {
     if (!res || !res.Success) {
-      document.getElementById('pbGridWrap').innerHTML = `<div class="muted-note" style="padding:16px;color:var(--hg-red);">${esc((res && res.Error) || 'Không thể đọc file Excel.')}</div>`;
+      document.getElementById('pbGridWrap').innerHTML = `<div class="muted-note" style="padding:18px;color:var(--hg-red);">${esc((res && res.Error) || 'Không thể đọc file Excel.')}</div>`;
       return;
     }
     pbState.fileId = res.FileId || pbState.fileId;
@@ -1828,22 +2001,60 @@
     send('saveExcelPrintPlan', { fileId: pbState.fileId, plan: buildFullPlanPayload() });
   }
 
+  function updateSheetSelectionSummary() {
+    const sheets = pbState.sheets || [];
+    const total = sheets.length;
+    let selected = 0;
+    const names = [];
+    sheets.forEach(sh => {
+      const p = pbState.planSheets[sh.SheetIndex];
+      if (p && p.Included) {
+        selected++;
+        names.push(sh.SheetName);
+      }
+    });
+    const cntPill = document.getElementById('pbSelectedCount');
+    if (cntPill) cntPill.textContent = `Sẽ in: ${selected}/${total} Sheet`;
+
+    const btnPrev = document.getElementById('btnPbPreviewPdf');
+    const btnExp = document.getElementById('btnPbExportPdf');
+    if (btnPrev) btnPrev.disabled = (selected === 0);
+    if (btnExp) btnExp.disabled = (selected === 0);
+
+    const comp = document.getElementById('pbCompactSummary');
+    if (comp && total > 0) {
+      comp.innerHTML = selected > 0
+        ? `Đang chọn in <b>${selected}/${total}</b> Sheet: <code>${esc(names.join(', '))}</code>. Bấm <b>Mở Page Break Studio</b> để chỉnh vùng in &amp; xem trước PDF.`
+        : '<span style="color:var(--hg-red);">Chưa tick Sheet nào! Mở Page Break Studio để tick ít nhất 1 Sheet cần in.</span>';
+    }
+
+    const activePlan = getActivePbPlan();
+    const banner = document.getElementById('pbUntickedBanner');
+    const gridWrap = document.getElementById('pbGridWrap');
+    const isUnticked = !!(activePlan && !activePlan.Included);
+    if (banner) banner.classList.toggle('show', isUnticked);
+    if (gridWrap) gridWrap.classList.toggle('sheet-muted', isUnticked);
+  }
+
   function renderPbSheetTabs() {
     const box = document.getElementById('pbSheetTabs');
     if (!pbState.sheets || pbState.sheets.length === 0) {
       box.innerHTML = '<div class="muted-note">Không có Sheet nào.</div>';
+      updateSheetSelectionSummary();
       return;
     }
     box.innerHTML = pbState.sheets.map(sh => {
       const p = pbState.planSheets[sh.SheetIndex] || {};
       const active = sh.SheetIndex === pbState.activeSheetIdx;
+      const unticked = !p.Included;
       return `
-        <div class="pb-sheet-tab ${active ? 'active' : ''} ${sh.IsEmpty ? 'is-empty' : ''}" onclick="selectPbSheet(${sh.SheetIndex})">
-          <input type="checkbox" ${p.Included ? 'checked' : ''} onclick="event.stopPropagation(); toggleSheetIncluded(${sh.SheetIndex}, this.checked);" title="Chọn in Sheet này" />
-          <span>${esc(sh.SheetName)}</span>
+        <div class="pb-sheet-tab ${active ? 'active' : ''} ${unticked ? 'unticked' : ''}" onclick="selectPbSheet(${sh.SheetIndex})">
+          <input type="checkbox" ${p.Included ? 'checked' : ''} onclick="event.stopPropagation()" onchange="toggleSheetIncluded(${sh.SheetIndex}, this.checked)" title="Tick để tính in Sheet này" />
+          <span class="pb-sheet-name">${esc(sh.SheetName)}</span>
           ${sh.IsEmpty ? '<span class="pb-empty-tag">Trống</span>' : ''}
         </div>`;
     }).join('');
+    updateSheetSelectionSummary();
   }
 
   function selectPbSheet(idx) {
@@ -1859,6 +2070,43 @@
       renderPbSheetTabs();
       renderPbGrid();
     }
+  }
+
+  function tickCurrentSheetNow() {
+    toggleSheetIncluded(pbState.activeSheetIdx, true);
+  }
+
+  function selectOnlyActiveSheet() {
+    (pbState.sheets || []).forEach(sh => {
+      if (pbState.planSheets[sh.SheetIndex]) {
+        pbState.planSheets[sh.SheetIndex].Included = (sh.SheetIndex === pbState.activeSheetIdx);
+      }
+    });
+    persistCurrentPlan();
+    renderPbSheetTabs();
+    renderPbGrid();
+  }
+
+  function selectAllNonEmptySheets() {
+    (pbState.sheets || []).forEach(sh => {
+      if (pbState.planSheets[sh.SheetIndex]) {
+        pbState.planSheets[sh.SheetIndex].Included = !sh.IsEmpty;
+      }
+    });
+    persistCurrentPlan();
+    renderPbSheetTabs();
+    renderPbGrid();
+  }
+
+  function unselectAllSheets() {
+    (pbState.sheets || []).forEach(sh => {
+      if (pbState.planSheets[sh.SheetIndex]) {
+        pbState.planSheets[sh.SheetIndex].Included = false;
+      }
+    });
+    persistCurrentPlan();
+    renderPbSheetTabs();
+    renderPbGrid();
   }
 
   function snapPrintAreaToAuto() {
@@ -1939,7 +2187,7 @@
       accW += cw;
     }
 
-    let accH = 26 * scale; // reserve header space
+    let accH = 26 * scale;
     for (let r = p.FirstRow; r <= p.LastRow; r++) {
       const rh = (rHeights[r - uR0] || 15) * scale;
       if (r > p.FirstRow && (manH.has(r) || (po.ExcelScaleMode !== 'FitAll' && accH + rh > availH))) {
@@ -1954,17 +2202,22 @@
     const colStarts = [p.FirstCol];
     for (let c = p.FirstCol + 1; c <= p.LastCol; c++) if (manV.has(c) || autoV.has(c)) colStarts.push(c);
 
-    const pageStartCells = {};
+    const pageRects = [];
     let pgNum = 1;
     for (let cIdx = 0; cIdx < colStarts.length; cIdx++) {
+      const c1 = colStarts[cIdx];
+      const c2 = (cIdx + 1 < colStarts.length) ? colStarts[cIdx + 1] - 1 : p.LastCol;
       for (let rIdx = 0; rIdx < rowStarts.length; rIdx++) {
-        pageStartCells[rowStarts[rIdx] + ':' + colStarts[cIdx]] = pgNum++;
+        const r1 = rowStarts[rIdx];
+        const r2 = (rIdx + 1 < rowStarts.length) ? rowStarts[rIdx + 1] - 1 : p.LastRow;
+        pageRects.push({ page: pgNum++, r1, c1, r2, c2 });
       }
     }
-    return { autoH, autoV, manH, manV, pageStartCells, pageCount: Math.max(1, pgNum - 1) };
+    return { autoH, autoV, manH, manV, pageRects, pageCount: Math.max(1, pgNum - 1) };
   }
 
   function renderPbGrid() {
+    updateSheetSelectionSummary();
     const wrap = document.getElementById('pbGridWrap');
     const readout = document.getElementById('pbAreaReadout');
     if (!wrap) return;
@@ -1974,7 +2227,8 @@
 
     if (sh.IsEmpty || !sh.DisplayRows || !sh.DisplayCols) {
       readout.textContent = sh.SheetName + ' · Sheet trống';
-      wrap.innerHTML = `<div class="muted-note" style="padding:20px;text-align:center;">Sheet <b>${esc(sh.SheetName)}</b> không có dữ liệu và đã tự động bỏ qua khi in.</div>`;
+      wrap.innerHTML = `<div class="muted-note" style="padding:24px;text-align:center;">Sheet <b>${esc(sh.SheetName)}</b> không có dữ liệu.</div>`;
+      pbState.geom = null;
       return;
     }
 
@@ -1983,8 +2237,10 @@
     const rows = sh.DisplayRows;
     const cols = sh.DisplayCols;
     const est = calcPageBreakEstimates(sh, p);
+    pbState.lastEst = est;
+
     const a1Str = colNumToLetters(p.FirstCol) + p.FirstRow + ':' + colNumToLetters(p.LastCol) + p.LastRow;
-    readout.textContent = `Print Area: ${a1Str} · ~${est.pageCount} trang`;
+    readout.textContent = p.Included ? `Print Area: ${a1Str} · ~${est.pageCount} trang` : `${a1Str} · ĐÃ BỎ QUA`;
 
     const hCfg = collectHeaderSettings();
     const showTableBanner = hCfg.Enabled && (hCfg.HeaderAnchorMode || 'TableTop') === 'TableTop' && !sh.HasLesHeaderBanner;
@@ -1994,12 +2250,12 @@
     const logoImg = logoUri ? `<img src="${logoUri}" alt="logo" />` : '';
     const lPos = (hCfg.LogoPosition || 'left').toLowerCase();
 
-    let html = '<table class="pb-table"><thead><tr><th class="pb-corner">&#9635;</th>';
+    let html = '<div class="pb-scale-sizer" id="pbScaleSizer"><div class="pb-scale-layer" id="pbScaleLayer"><table class="pb-table" id="pbTable"><thead><tr><th class="pb-corner">&#9635;</th>';
     for (let c = 0; c < cols; c++) {
       const absC = c0 + c;
       const wPx = Math.max(46, Math.min(150, Math.round((sh.ColWidthsPt[c] || 48) * 1.15)));
       const hasVb = est.manV.has(absC);
-      html += `<th class="pb-col-hdr ${hasVb ? 'has-vbrk' : ''}" style="width:${wPx}px;" onclick="toggleManualBreak('v', ${absC})" title="Bấm để bật/tắt ngắt trang dọc tại cột ${colNumToLetters(absC)}">${colNumToLetters(absC)}</th>`;
+      html += `<th class="pb-col-hdr ${hasVb ? 'has-vbrk' : ''}" data-abs-c="${absC}" style="width:${wPx}px;" onclick="toggleManualBreak('v', ${absC})" title="Bấm để đặt/bỏ Page Break dọc tại cột ${colNumToLetters(absC)}">${colNumToLetters(absC)}</th>`;
     }
     html += '</tr></thead><tbody>';
 
@@ -2009,7 +2265,7 @@
         const beforeSpan = Math.max(0, p.FirstCol - c0);
         const banSpan = Math.max(1, Math.min(cols - beforeSpan, p.LastCol - p.FirstCol + 1));
         const afterSpan = Math.max(0, cols - beforeSpan - banSpan);
-        html += '<tr><th class="pb-row-hdr" style="color:var(--hg-gold);">HDR</th>';
+        html += '<tr class="pb-banner-tr"><th class="pb-row-hdr" style="color:var(--hg-gold);">HDR</th>';
         if (beforeSpan > 0) html += `<td class="pb-cell" colspan="${beforeSpan}"></td>`;
         html += `<td class="pb-cell pb-banner-cell" colspan="${banSpan}"><div class="pb-banner-flex">
           <div class="pb-banner-zone">${lPos === 'left' ? logoImg : ''}<span>${esc(fmtBan(hCfg.LeftText))}</span></div>
@@ -2021,7 +2277,7 @@
       }
 
       const hasHb = est.manH.has(absR);
-      html += `<tr><th class="pb-row-hdr ${hasHb ? 'has-hbrk' : ''}" onclick="toggleManualBreak('h', ${absR})" title="Bấm để bật/tắt ngắt trang ngang tại dòng ${absR}">${absR}</th>`;
+      html += `<tr data-abs-r="${absR}"><th class="pb-row-hdr ${hasHb ? 'has-hbrk' : ''}" onclick="toggleManualBreak('h', ${absR})" title="Bấm để đặt/bỏ Page Break ngang tại dòng ${absR}">${absR}</th>`;
       for (let c = 0; c < cols; c++) {
         const absC = c0 + c;
         const inArea = absR >= p.FirstRow && absR <= p.LastRow && absC >= p.FirstCol && absC <= p.LastCol;
@@ -2032,66 +2288,361 @@
         if (mask & 2) cls += ' b-t';
         if (mask & 4) cls += ' b-r';
         if (mask & 8) cls += ' b-b';
-        if (inArea && absR === p.FirstRow) cls += ' pa-t';
-        if (inArea && absR === p.LastRow) cls += ' pa-b';
-        if (inArea && absC === p.FirstCol) cls += ' pa-l';
-        if (inArea && absC === p.LastCol) cls += ' pa-r';
-        if (inArea && est.manH.has(absR)) cls += ' brk-h-man';
-        else if (inArea && est.autoH.has(absR)) cls += ' brk-h-auto';
-        if (inArea && est.manV.has(absC)) cls += ' brk-v-man';
-        else if (inArea && est.autoV.has(absC)) cls += ' brk-v-auto';
-
-        const pgNum = inArea ? est.pageStartCells[absR + ':' + absC] : null;
         const cellVal = (sh.Cells[r] && sh.Cells[r][c]) || '';
-        html += `<td class="${cls}" data-r="${absR}" data-c="${absC}" title="${escAttr(cellVal)}">${pgNum ? `<span class="pb-page-tag">Page ${pgNum}</span>` : ''}${esc(cellVal)}</td>`;
+        html += `<td class="${cls}" data-r="${absR}" data-c="${absC}" title="${escAttr(cellVal)}">${esc(cellVal)}</td>`;
       }
       html += '</tr>';
     }
-    html += '</tbody></table>';
+    html += '</tbody></table><div class="pb-overlay" id="pbOverlay"></div><div class="pb-draft-rect" id="pbDraftRect"></div></div></div>';
     wrap.innerHTML = html;
+
+    measureAndRenderOverlay(sh, p, est, r0, c0, rows, cols);
+    applyGridZoomScale();
   }
 
-  (function wirePbGridSelection() {
+  function measureAndRenderOverlay(sh, p, est, r0, c0, rows, cols) {
+    const tbl = document.getElementById('pbTable');
+    const ov = document.getElementById('pbOverlay');
+    if (!tbl || !ov) return;
+
+    const colHdrs = tbl.querySelectorAll('thead th.pb-col-hdr');
+    const rowTrs = tbl.querySelectorAll('tbody tr[data-abs-r]');
+    if (colHdrs.length === 0 || rowTrs.length === 0) return;
+
+    const X = [];
+    for (let i = 0; i < colHdrs.length; i++) X.push(colHdrs[i].offsetLeft);
+    const lastColEl = colHdrs[colHdrs.length - 1];
+    X.push(lastColEl.offsetLeft + lastColEl.offsetWidth);
+
+    const Y = [];
+    for (let i = 0; i < rowTrs.length; i++) Y.push(rowTrs[i].offsetTop);
+    const lastRowEl = rowTrs[rowTrs.length - 1];
+    Y.push(lastRowEl.offsetTop + lastRowEl.offsetHeight);
+
+    pbState.geom = { r0, c0, rows, cols, X, Y, totalW: tbl.offsetWidth, totalH: tbl.offsetHeight };
+
+    const cIdx1 = Math.max(0, Math.min(cols - 1, p.FirstCol - c0));
+    const cIdx2 = Math.max(cIdx1, Math.min(cols - 1, p.LastCol - c0));
+    const rIdx1 = Math.max(0, Math.min(rows - 1, p.FirstRow - r0));
+    const rIdx2 = Math.max(rIdx1, Math.min(rows - 1, p.LastRow - r0));
+
+    const left = X[cIdx1];
+    const right = X[cIdx2 + 1];
+    const top = Y[rIdx1];
+    const bottom = Y[rIdx2 + 1];
+    const w = Math.max(10, right - left);
+    const h = Math.max(10, bottom - top);
+
+    let ovHtml = '';
+
+    // Page Watermarks inside each printed page slice
+    (est.pageRects || []).forEach(pg => {
+      const pr1 = Math.max(0, Math.min(rows - 1, pg.r1 - r0));
+      const pr2 = Math.max(pr1, Math.min(rows - 1, pg.r2 - r0));
+      const pc1 = Math.max(0, Math.min(cols - 1, pg.c1 - c0));
+      const pc2 = Math.max(pc1, Math.min(cols - 1, pg.c2 - c0));
+      const px = X[pc1], py = Y[pr1], pw = X[pc2 + 1] - px, ph = Y[pr2 + 1] - py;
+      ovHtml += `<div class="pb-watermark" style="left:${px}px;top:${py}px;width:${pw}px;height:${ph}px;">Page ${pg.page}</div>`;
+    });
+
+    // Horizontal Page Breaks (manual = solid draggable, auto = dashed draggable)
+    for (let r = p.FirstRow + 1; r <= p.LastRow; r++) {
+      const isMan = est.manH.has(r);
+      const isAuto = est.autoH.has(r);
+      if (!isMan && !isAuto) continue;
+      const ri = r - r0;
+      if (ri < 0 || ri >= Y.length) continue;
+      ovHtml += `<div class="pb-brk-hit h ${isAuto ? 'auto' : 'man'}" data-drag="hbrk" data-idx="${r}" style="left:${left}px;width:${w}px;top:${Y[ri]}px;" title="Kéo để dời Ngắt Trang Ngang (kéo ra ngoài Print Area để xóa)"><div class="pb-brk-vis"></div></div>`;
+    }
+
+    // Vertical Page Breaks
+    for (let c = p.FirstCol + 1; c <= p.LastCol; c++) {
+      const isMan = est.manV.has(c);
+      const isAuto = est.autoV.has(c);
+      if (!isMan && !isAuto) continue;
+      const ci = c - c0;
+      if (ci < 0 || ci >= X.length) continue;
+      ovHtml += `<div class="pb-brk-hit v ${isAuto ? 'auto' : 'man'}" data-drag="vbrk" data-idx="${c}" style="top:${top}px;height:${h}px;left:${X[ci]}px;" title="Kéo để dời Ngắt Trang Dọc (kéo ra ngoài Print Area để xóa)"><div class="pb-brk-vis"></div></div>`;
+    }
+
+    // 4 Thick Draggable Print Area Blue Edges
+    ovHtml += `<div class="pb-edge-hit h" data-drag="edge-t" style="left:${left}px;width:${w}px;top:${top}px;" title="Kéo cạnh trên để chỉnh Print Area"><div class="pb-edge-bar"></div><div class="pb-edge-pill"></div></div>`;
+    ovHtml += `<div class="pb-edge-hit h" data-drag="edge-b" style="left:${left}px;width:${w}px;top:${bottom}px;" title="Kéo cạnh dưới để chỉnh Print Area"><div class="pb-edge-bar"></div><div class="pb-edge-pill"></div></div>`;
+    ovHtml += `<div class="pb-edge-hit v" data-drag="edge-l" style="top:${top}px;height:${h}px;left:${left}px;" title="Kéo cạnh trái để chỉnh Print Area"><div class="pb-edge-bar"></div><div class="pb-edge-pill"></div></div>`;
+    ovHtml += `<div class="pb-edge-hit v" data-drag="edge-r" style="top:${top}px;height:${h}px;left:${right}px;" title="Kéo cạnh phải để chỉnh Print Area"><div class="pb-edge-bar"></div><div class="pb-edge-pill"></div></div>`;
+
+    ov.innerHTML = ovHtml;
+  }
+
+  function clientToGridCoord(clientX, clientY) {
+    const layer = document.getElementById('pbScaleLayer');
+    const g = pbState.geom;
+    if (!layer || !g) return null;
+    const rect = layer.getBoundingClientRect();
+    const z = pbState.gridZoom || 1.0;
+    const ux = (clientX - rect.left) / z;
+    const uy = (clientY - rect.top) / z;
+
+    let ci = g.cols - 1;
+    for (let i = 0; i < g.cols; i++) {
+      if (ux < g.X[i + 1]) { ci = i; break; }
+    }
+    if (ux < g.X[0]) ci = 0;
+
+    let ri = g.rows - 1;
+    for (let i = 0; i < g.rows; i++) {
+      if (uy < g.Y[i + 1]) { ri = i; break; }
+    }
+    if (uy < g.Y[0]) ri = 0;
+
+    // Nearest boundary line index (0..cols, 0..rows) for edge/break snapping
+    let edgeCol = 0, bestDx = 1e9;
+    for (let i = 0; i <= g.cols; i++) {
+      const dx = Math.abs(ux - g.X[i]);
+      if (dx < bestDx) { bestDx = dx; edgeCol = i; }
+    }
+    let edgeRow = 0, bestDy = 1e9;
+    for (let i = 0; i <= g.rows; i++) {
+      const dy = Math.abs(uy - g.Y[i]);
+      if (dy < bestDy) { bestDy = dy; edgeRow = i; }
+    }
+    return {
+      r: g.r0 + ri,
+      c: g.c0 + ci,
+      boundaryRow: g.r0 + edgeRow,
+      boundaryCol: g.c0 + edgeCol
+    };
+  }
+
+  function showDragTip(clientX, clientY, text) {
+    const tip = document.getElementById('pbDragTip');
+    if (!tip) return;
+    tip.textContent = text;
+    tip.style.left = (clientX + 14) + 'px';
+    tip.style.top = (clientY + 14) + 'px';
+    tip.style.display = 'block';
+  }
+
+  function hideDragTip() {
+    const tip = document.getElementById('pbDragTip');
+    if (tip) tip.style.display = 'none';
+  }
+
+  function hideCtxMenu() {
+    const m = document.getElementById('pbCtxMenu');
+    if (m) m.style.display = 'none';
+  }
+
+  (function wireExcelPageBreakInteractions() {
     const wrap = document.getElementById('pbGridWrap');
     if (!wrap) return;
-    wrap.addEventListener('mousedown', e => {
-      const td = e.target.closest('td.pb-cell[data-r]');
-      if (!td) return;
-      pbState.selecting = true;
-      pbState.selStart = { r: parseInt(td.dataset.r, 10), c: parseInt(td.dataset.c, 10) };
-      pbState.selEnd = pbState.selStart;
-    });
-    window.addEventListener('mousemove', e => {
-      if (!pbState.selecting) return;
-      const td = e.target.closest && e.target.closest('td.pb-cell[data-r]');
-      if (td) pbState.selEnd = { r: parseInt(td.dataset.r, 10), c: parseInt(td.dataset.c, 10) };
-    });
-    window.addEventListener('mouseup', () => {
-      if (!pbState.selecting) return;
-      pbState.selecting = false;
+
+    let dragState = null;
+
+    wrap.addEventListener('pointerdown', e => {
+      if (e.button !== 0) return;
+      hideCtxMenu();
+      const handle = e.target.closest('[data-drag]');
+      const cellTd = e.target.closest('td.pb-cell[data-r]');
       const p = getActivePbPlan();
-      if (p && pbState.selStart && pbState.selEnd) {
-        const r1 = Math.min(pbState.selStart.r, pbState.selEnd.r);
-        const r2 = Math.max(pbState.selStart.r, pbState.selEnd.r);
-        const c1 = Math.min(pbState.selStart.c, pbState.selEnd.c);
-        const c2 = Math.max(pbState.selStart.c, pbState.selEnd.c);
+      if (!p || !pbState.geom) return;
+
+      if (handle) {
+        e.preventDefault();
+        dragState = {
+          kind: handle.dataset.drag,
+          origIdx: parseInt(handle.dataset.idx || '0', 10),
+          draft: { FirstRow: p.FirstRow, FirstCol: p.FirstCol, LastRow: p.LastRow, LastCol: p.LastCol },
+          targetIdx: parseInt(handle.dataset.idx || '0', 10)
+        };
+        try { wrap.setPointerCapture(e.pointerId); } catch {}
+      } else if (cellTd) {
+        dragState = {
+          kind: 'cells',
+          startR: parseInt(cellTd.dataset.r, 10),
+          startC: parseInt(cellTd.dataset.c, 10),
+          curR: parseInt(cellTd.dataset.r, 10),
+          curC: parseInt(cellTd.dataset.c, 10)
+        };
+        try { wrap.setPointerCapture(e.pointerId); } catch {}
+      }
+    });
+
+    wrap.addEventListener('pointermove', e => {
+      if (!dragState || !pbState.geom) return;
+      const g = pbState.geom;
+      const pos = clientToGridCoord(e.clientX, e.clientY);
+      const draftRect = document.getElementById('pbDraftRect');
+      if (!pos || !draftRect) return;
+
+      if (dragState.kind === 'cells') {
+        dragState.curR = pos.r;
+        dragState.curC = pos.c;
+        const r1 = Math.min(dragState.startR, dragState.curR);
+        const r2 = Math.max(dragState.startR, dragState.curR);
+        const c1 = Math.min(dragState.startC, dragState.curC);
+        const c2 = Math.max(dragState.startC, dragState.curC);
+        const x = g.X[c1 - g.c0], y = g.Y[r1 - g.r0];
+        const w = g.X[c2 - g.c0 + 1] - x, h = g.Y[r2 - g.r0 + 1] - y;
+        draftRect.style.left = x + 'px';
+        draftRect.style.top = y + 'px';
+        draftRect.style.width = w + 'px';
+        draftRect.style.height = h + 'px';
+        draftRect.style.display = 'block';
+        showDragTip(e.clientX, e.clientY, `Print Area: ${colNumToLetters(c1)}${r1}:${colNumToLetters(c2)}${r2}`);
+      } else if (dragState.kind.startsWith('edge-')) {
+        const d = dragState.draft;
+        if (dragState.kind === 'edge-t') d.FirstRow = Math.min(d.LastRow, Math.max(g.r0, pos.boundaryRow));
+        if (dragState.kind === 'edge-b') d.LastRow = Math.max(d.FirstRow, Math.min(g.r0 + g.rows - 1, pos.boundaryRow - 1));
+        if (dragState.kind === 'edge-l') d.FirstCol = Math.min(d.LastCol, Math.max(g.c0, pos.boundaryCol));
+        if (dragState.kind === 'edge-r') d.LastCol = Math.max(d.FirstCol, Math.min(g.c0 + g.cols - 1, pos.boundaryCol - 1));
+        const x = g.X[d.FirstCol - g.c0], y = g.Y[d.FirstRow - g.r0];
+        const w = g.X[d.LastCol - g.c0 + 1] - x, h = g.Y[d.LastRow - g.r0 + 1] - y;
+        draftRect.style.left = x + 'px';
+        draftRect.style.top = y + 'px';
+        draftRect.style.width = w + 'px';
+        draftRect.style.height = h + 'px';
+        draftRect.style.display = 'block';
+        showDragTip(e.clientX, e.clientY, `Print Area: ${colNumToLetters(d.FirstCol)}${d.FirstRow}:${colNumToLetters(d.LastCol)}${d.LastRow}`);
+      } else if (dragState.kind === 'hbrk') {
+        const br = pos.boundaryRow;
+        dragState.targetIdx = br;
+        const p = getActivePbPlan();
+        const inside = (br > p.FirstRow && br <= p.LastRow);
+        const y = g.Y[Math.max(0, Math.min(g.rows, br - g.r0))];
+        const x = g.X[p.FirstCol - g.c0], w = g.X[p.LastCol - g.c0 + 1] - x;
+        draftRect.style.left = x + 'px';
+        draftRect.style.top = y + 'px';
+        draftRect.style.width = w + 'px';
+        draftRect.style.height = '3px';
+        draftRect.style.display = 'block';
+        showDragTip(e.clientX, e.clientY, inside ? `Ngắt dòng tại Row ${br}` : 'Thả ra ngoài để Xóa Break');
+      } else if (dragState.kind === 'vbrk') {
+        const bc = pos.boundaryCol;
+        dragState.targetIdx = bc;
+        const p = getActivePbPlan();
+        const inside = (bc > p.FirstCol && bc <= p.LastCol);
+        const x = g.X[Math.max(0, Math.min(g.cols, bc - g.c0))];
+        const y = g.Y[p.FirstRow - g.r0], h = g.Y[p.LastRow - g.r0 + 1] - y;
+        draftRect.style.left = x + 'px';
+        draftRect.style.top = y + 'px';
+        draftRect.style.width = '3px';
+        draftRect.style.height = h + 'px';
+        draftRect.style.display = 'block';
+        showDragTip(e.clientX, e.clientY, inside ? `Ngắt cột tại Col ${colNumToLetters(bc)}` : 'Thả ra ngoài để Xóa Break');
+      }
+    });
+
+    const endDrag = (cancel) => {
+      if (!dragState) return;
+      const ds = dragState;
+      dragState = null;
+      const draftRect = document.getElementById('pbDraftRect');
+      if (draftRect) draftRect.style.display = 'none';
+      hideDragTip();
+      if (cancel) return;
+
+      const p = getActivePbPlan();
+      if (!p) return;
+
+      if (ds.kind === 'cells') {
+        const r1 = Math.min(ds.startR, ds.curR), r2 = Math.max(ds.startR, ds.curR);
+        const c1 = Math.min(ds.startC, ds.curC), c2 = Math.max(ds.startC, ds.curC);
         if (r2 > r1 || c2 > c1) {
           p.FirstRow = r1; p.FirstCol = c1; p.LastRow = r2; p.LastCol = c2;
           persistCurrentPlan();
           renderPbGrid();
         }
+      } else if (ds.kind.startsWith('edge-')) {
+        p.FirstRow = ds.draft.FirstRow; p.FirstCol = ds.draft.FirstCol;
+        p.LastRow = ds.draft.LastRow; p.LastCol = ds.draft.LastCol;
+        persistCurrentPlan();
+        renderPbGrid();
+      } else if (ds.kind === 'hbrk') {
+        p.HBreaks = (p.HBreaks || []).filter(x => x !== ds.origIdx);
+        if (ds.targetIdx > p.FirstRow && ds.targetIdx <= p.LastRow && !p.HBreaks.includes(ds.targetIdx)) {
+          p.HBreaks.push(ds.targetIdx);
+          p.HBreaks.sort((a, b) => a - b);
+        }
+        persistCurrentPlan();
+        renderPbGrid();
+      } else if (ds.kind === 'vbrk') {
+        p.VBreaks = (p.VBreaks || []).filter(x => x !== ds.origIdx);
+        if (ds.targetIdx > p.FirstCol && ds.targetIdx <= p.LastCol && !p.VBreaks.includes(ds.targetIdx)) {
+          p.VBreaks.push(ds.targetIdx);
+          p.VBreaks.sort((a, b) => a - b);
+        }
+        persistCurrentPlan();
+        renderPbGrid();
       }
-      pbState.selStart = null;
-      pbState.selEnd = null;
+    };
+
+    wrap.addEventListener('pointerup', () => endDrag(false));
+    wrap.addEventListener('pointercancel', () => endDrag(true));
+
+    // Excel-style Right-Click Context Menu on cells
+    wrap.addEventListener('contextmenu', e => {
+      const td = e.target.closest('td.pb-cell[data-r]');
+      const p = getActivePbPlan();
+      if (!td || !p) return;
+      e.preventDefault();
+      const r = parseInt(td.dataset.r, 10);
+      const c = parseInt(td.dataset.c, 10);
+      const hasH = (p.HBreaks || []).includes(r);
+      const hasV = (p.VBreaks || []).includes(c);
+
+      const menu = document.getElementById('pbCtxMenu');
+      menu.innerHTML = `
+        <div class="pb-ctx-item" data-act="hbrk">${hasH ? '✕ Xóa' : '— Chèn'} Ngắt Trang Ngang (trước dòng ${r})</div>
+        <div class="pb-ctx-item" data-act="vbrk">${hasV ? '✕ Xóa' : '| Chèn'} Ngắt Trang Dọc (trước cột ${colNumToLetters(c)})</div>
+        <div class="pb-ctx-sep"></div>
+        <div class="pb-ctx-item" data-act="pa-tl">&#8598; Đặt làm góc Trên-Trái vùng in (${colNumToLetters(c)}${r})</div>
+        <div class="pb-ctx-item" data-act="pa-br">&#8600; Đặt làm góc Dưới-Phải vùng in (${colNumToLetters(c)}${r})</div>
+        <div class="pb-ctx-sep"></div>
+        <div class="pb-ctx-item" data-act="auto">&#127919; Tự bắt bảng có viền (Auto Table)</div>
+        <div class="pb-ctx-item" data-act="reset">&#8634; Xóa hết Ngắt Trang thủ công</div>`;
+      menu.style.left = Math.min(window.innerWidth - 245, e.clientX) + 'px';
+      menu.style.top = Math.min(window.innerHeight - 230, e.clientY) + 'px';
+      menu.style.display = 'block';
+      menu._cellR = r;
+      menu._cellC = c;
+    });
+
+    document.getElementById('pbCtxMenu').addEventListener('click', e => {
+      const item = e.target.closest('.pb-ctx-item');
+      const menu = document.getElementById('pbCtxMenu');
+      if (!item || !menu) return;
+      const act = item.dataset.act;
+      const r = menu._cellR, c = menu._cellC;
+      hideCtxMenu();
+      const p = getActivePbPlan();
+      if (!p) return;
+      if (act === 'hbrk') toggleManualBreak('h', r);
+      else if (act === 'vbrk') toggleManualBreak('v', c);
+      else if (act === 'pa-tl') { p.FirstRow = r; p.FirstCol = c; if (p.LastRow < r) p.LastRow = r; if (p.LastCol < c) p.LastCol = c; persistCurrentPlan(); renderPbGrid(); }
+      else if (act === 'pa-br') { p.LastRow = r; p.LastCol = c; if (p.FirstRow > r) p.FirstRow = r; if (p.FirstCol > c) p.FirstCol = c; persistCurrentPlan(); renderPbGrid(); }
+      else if (act === 'auto') snapPrintAreaToAuto();
+      else if (act === 'reset') resetSheetBreaks();
+    });
+
+    window.addEventListener('click', e => {
+      if (!e.target.closest || !e.target.closest('#pbCtxMenu')) hideCtxMenu();
+    });
+    window.addEventListener('keydown', e => {
+      if (e.key === 'Escape') {
+        if (dragState) endDrag(true);
+        hideCtxMenu();
+        if (document.getElementById('pbStudioModal').classList.contains('open')) closePageBreakModal();
+      }
     });
   })();
 
   function previewCurrentExcelPdf() {
-    const sel = document.getElementById('selPbExcelFile');
+    const sel = document.getElementById('selPbModalFile') || document.getElementById('selPbExcelFile');
     const fid = pbState.fileId || (sel && sel.value) || '';
     if (!fid) return;
     switchPbSubMode('preview');
-    document.getElementById('pbPreviewStatus').textContent = 'Đang render PDF từ Excel COM...';
+    document.getElementById('pbPreviewStatus').textContent = 'Đang render PDF chỉ với các Sheet đã tick...';
     const frame = document.getElementById('printPdfFrame');
     if (frame) frame.src = 'about:blank';
     pbState.previewRev++;
@@ -2121,7 +2672,7 @@
   };
 
   function exportCurrentExcelPdf() {
-    const sel = document.getElementById('selPbExcelFile');
+    const sel = document.getElementById('selPbModalFile') || document.getElementById('selPbExcelFile');
     const fid = pbState.fileId || (sel && sel.value) || '';
     if (!fid) return;
     state.settings = collectSettings();
@@ -2134,7 +2685,7 @@
   }
 
   function applyPlanToExcelFile() {
-    const sel = document.getElementById('selPbExcelFile');
+    const sel = document.getElementById('selPbModalFile') || document.getElementById('selPbExcelFile');
     const fid = pbState.fileId || (sel && sel.value) || '';
     if (!fid) return;
     state.settings = collectSettings();

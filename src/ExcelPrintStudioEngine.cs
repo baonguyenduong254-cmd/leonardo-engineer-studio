@@ -1267,15 +1267,38 @@ namespace LeonardoEngineerStudio
                 wb = OfficeComEngine.ComCall(books, "Open", workCopy, 0, false);
 
                 string fileBase = Path.GetFileNameWithoutExtension(excelPath);
-                int includedSheets = ApplyPlanAndHeaderToWorkbook(app, wb, plan, opt, headerCfg, applyHeaderOnPrint, fileBase, logoPng, true);
+                int singleSheetIdx;
+                int includedSheets = ApplyPlanAndHeaderToWorkbook(app, wb, plan, opt, headerCfg, applyHeaderOnPrint, fileBase, logoPng, true, out singleSheetIdx);
                 if (includedSheets <= 0)
                 {
-                    res.Message = "Khong co sheet nao duoc chon hoac tat ca sheet deu trong.";
+                    res.Message = "Chua tick chon Sheet nao de in (hoac tat ca Sheet da chon deu trong)!";
                     return res;
                 }
 
                 int xlQuality = string.Equals(opt.Quality, "Draft", StringComparison.OrdinalIgnoreCase) ? 1 : 0;
-                OfficeComEngine.ComCall(wb, "ExportAsFixedFormat", 0, stagedPdf, xlQuality, true, false);
+                if (includedSheets == 1 && singleSheetIdx > 0)
+                {
+                    object sheetsColl = null;
+                    object singleWs = null;
+                    try
+                    {
+                        sheetsColl = OfficeComEngine.ComGet(wb, "Worksheets");
+                        singleWs = OfficeComEngine.ComGet(sheetsColl, "Item", singleSheetIdx);
+                        try { OfficeComEngine.ComSet(singleWs, "Visible", -1); } catch { }
+                        try { OfficeComEngine.ComCall(singleWs, "Select", true); } catch { }
+                        OfficeComEngine.ComCall(singleWs, "ExportAsFixedFormat", 0, stagedPdf, xlQuality, true, false);
+                    }
+                    finally
+                    {
+                        OfficeComEngine.ReleaseCom(singleWs);
+                        OfficeComEngine.ReleaseCom(sheetsColl);
+                    }
+                }
+                else
+                {
+                    OfficeComEngine.ComCall(wb, "ExportAsFixedFormat", 0, stagedPdf, xlQuality, true, false);
+                }
+
                 if (OfficeComEngine.IsValidPdf(stagedPdf))
                 {
                     File.Copy(stagedPdf, outPdf, true);
@@ -1365,7 +1388,8 @@ namespace LeonardoEngineerStudio
                 int origFormat = Convert.ToInt32(OfficeComEngine.ComGet(wb, "FileFormat"));
 
                 // Do not hide excluded sheets permanently when saving back to user workbook
-                int cnt = ApplyPlanAndHeaderToWorkbook(app, wb, plan, opt, headerCfg, true, Path.GetFileNameWithoutExtension(srcPath), logoPng, false);
+                int dummySingleIdx;
+                int cnt = ApplyPlanAndHeaderToWorkbook(app, wb, plan, opt, headerCfg, true, Path.GetFileNameWithoutExtension(srcPath), logoPng, false, out dummySingleIdx);
 
                 if (File.Exists(outStage)) File.Delete(outStage);
                 OfficeComEngine.ComCall(wb, "SaveAs", outStage, origFormat);
@@ -1396,10 +1420,13 @@ namespace LeonardoEngineerStudio
             bool applyHeader,
             string fileBase,
             string logoPng,
-            bool hideExcludedSheets)
+            bool hideExcludedSheets,
+            out int singleIncludedSheetIndex)
         {
+            singleIncludedSheetIndex = 0;
             object sheets = OfficeComEngine.ComGet(wb, "Worksheets");
             int cnt = Convert.ToInt32(OfficeComEngine.ComGet(sheets, "Count"));
+            bool hasExplicitPlan = plan != null && plan.Sheets != null && plan.Sheets.Count > 0;
 
             // Resolve per-sheet inspect/plan map
             List<ExcelSheetPrintPlan> resolved = new List<ExcelSheetPrintPlan>();
@@ -1414,20 +1441,37 @@ namespace LeonardoEngineerStudio
                     ExcelSheetPrintPlan sp = FindPlanForSheet(plan, s, sName);
                     if (sp == null)
                     {
-                        ExcelSheetInspectData insp = InspectSingleWorksheet(ws, s);
-                        sp = new ExcelSheetPrintPlan
+                        if (hasExplicitPlan)
                         {
-                            SheetIndex = s,
-                            SheetName = sName,
-                            Included = !insp.IsEmpty && insp.Included,
-                            FirstRow = insp.PrintFirstRow > 0 ? insp.PrintFirstRow : insp.AutoFirstRow,
-                            FirstCol = insp.PrintFirstCol > 0 ? insp.PrintFirstCol : insp.AutoFirstCol,
-                            LastRow = insp.PrintLastRow > 0 ? insp.PrintLastRow : insp.AutoLastRow,
-                            LastCol = insp.PrintLastCol > 0 ? insp.PrintLastCol : insp.AutoLastCol
-                        };
+                            // Explicit sheet selection active: any omitted sheet MUST be excluded!
+                            sp = new ExcelSheetPrintPlan
+                            {
+                                SheetIndex = s,
+                                SheetName = sName,
+                                Included = false
+                            };
+                        }
+                        else
+                        {
+                            ExcelSheetInspectData insp = InspectSingleWorksheet(ws, s);
+                            sp = new ExcelSheetPrintPlan
+                            {
+                                SheetIndex = s,
+                                SheetName = sName,
+                                Included = !insp.IsEmpty && insp.Included,
+                                FirstRow = insp.PrintFirstRow > 0 ? insp.PrintFirstRow : insp.AutoFirstRow,
+                                FirstCol = insp.PrintFirstCol > 0 ? insp.PrintFirstCol : insp.AutoFirstCol,
+                                LastRow = insp.PrintLastRow > 0 ? insp.PrintLastRow : insp.AutoLastRow,
+                                LastCol = insp.PrintLastCol > 0 ? insp.PrintLastCol : insp.AutoLastCol
+                            };
+                        }
                     }
                     resolved.Add(sp);
-                    if (sp.Included) includedCount++;
+                    if (sp.Included)
+                    {
+                        includedCount++;
+                        singleIncludedSheetIndex = s;
+                    }
                 }
                 finally
                 {
@@ -1439,6 +1483,54 @@ namespace LeonardoEngineerStudio
             {
                 OfficeComEngine.ReleaseCom(sheets);
                 return 0;
+            }
+            if (includedCount != 1) singleIncludedSheetIndex = 0;
+
+            // Pass 1: Ensure every ticked sheet is visible BEFORE hiding unticked sheets
+            HashSet<string> includedNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            for (int s = 1; s <= cnt; s++)
+            {
+                if (!resolved[s - 1].Included) continue;
+                object ws = OfficeComEngine.ComGet(sheets, "Item", s);
+                try
+                {
+                    string nm = Convert.ToString(OfficeComEngine.ComGet(ws, "Name")) ?? ("Sheet" + s);
+                    includedNames.Add(nm.Trim().Normalize(NormalizationForm.FormC));
+                    try { OfficeComEngine.ComSet(ws, "Visible", -1); } catch { }
+                }
+                finally { OfficeComEngine.ReleaseCom(ws); }
+            }
+
+            // Pass 2: Hide (or delete on temp copy if protected) unticked sheets including chart sheets
+            if (hideExcludedSheets && includedCount >= 2)
+            {
+                object allSheets = null;
+                try
+                {
+                    allSheets = OfficeComEngine.ComGet(wb, "Sheets");
+                    int allCnt = Convert.ToInt32(OfficeComEngine.ComGet(allSheets, "Count"));
+                    for (int i = allCnt; i >= 1; i--)
+                    {
+                        object sh = OfficeComEngine.ComGet(allSheets, "Item", i);
+                        try
+                        {
+                            string nm = (Convert.ToString(OfficeComEngine.ComGet(sh, "Name")) ?? "").Trim().Normalize(NormalizationForm.FormC);
+                            if (includedNames.Contains(nm)) continue;
+                            try { OfficeComEngine.ComSet(sh, "Visible", 0); } catch { }
+                            try
+                            {
+                                int curVis = Convert.ToInt32(OfficeComEngine.ComGet(sh, "Visible"));
+                                if (curVis == -1)
+                                {
+                                    OfficeComEngine.ComCall(sh, "Delete");
+                                }
+                            }
+                            catch { }
+                        }
+                        finally { OfficeComEngine.ReleaseCom(sh); }
+                    }
+                }
+                finally { OfficeComEngine.ReleaseCom(allSheets); }
             }
 
             bool isLandscape = !string.Equals(opt.Orientation, "Portrait", StringComparison.OrdinalIgnoreCase);
@@ -1454,21 +1546,17 @@ namespace LeonardoEngineerStudio
 
             try { OfficeComEngine.ComSet(app, "PrintCommunication", false); } catch { }
 
-            for (int s = 1; s <= cnt; s++)
+            for (int i = 0; i < resolved.Count; i++)
             {
-                ExcelSheetPrintPlan sp = resolved[s - 1];
-                object ws = OfficeComEngine.ComGet(sheets, "Item", s);
+                ExcelSheetPrintPlan sp = resolved[i];
+                if (!sp.Included) continue;
+                object ws = null;
                 object ps = null;
                 try
                 {
-                    if (!sp.Included)
-                    {
-                        if (hideExcludedSheets)
-                        {
-                            try { OfficeComEngine.ComSet(ws, "Visible", 0); } catch { }
-                        }
-                        continue;
-                    }
+                    ws = !string.IsNullOrEmpty(sp.SheetName)
+                        ? OfficeComEngine.ComGet(sheets, "Item", sp.SheetName)
+                        : OfficeComEngine.ComGet(sheets, "Item", sp.SheetIndex);
 
                     int r1 = Math.Max(1, sp.FirstRow);
                     int c1 = Math.Max(1, sp.FirstCol);
@@ -1558,13 +1646,29 @@ namespace LeonardoEngineerStudio
             return includedCount;
         }
 
+        private static string NormSheetName(string s)
+        {
+            return (s ?? "").Trim().Normalize(NormalizationForm.FormC);
+        }
+
         private static ExcelSheetPrintPlan FindPlanForSheet(ExcelWorkbookPrintPlan plan, int index, string name)
         {
             if (plan == null || plan.Sheets == null) return null;
+            string targetNorm = NormSheetName(name);
             for (int i = 0; i < plan.Sheets.Count; i++)
             {
                 ExcelSheetPrintPlan sp = plan.Sheets[i];
-                if (!string.IsNullOrEmpty(sp.SheetName) && string.Equals(sp.SheetName, name, StringComparison.OrdinalIgnoreCase))
+                if (sp.SheetIndex == index && !string.IsNullOrEmpty(targetNorm) &&
+                    string.Equals(NormSheetName(sp.SheetName), targetNorm, StringComparison.OrdinalIgnoreCase))
+                {
+                    return sp;
+                }
+            }
+            for (int i = 0; i < plan.Sheets.Count; i++)
+            {
+                ExcelSheetPrintPlan sp = plan.Sheets[i];
+                if (!string.IsNullOrEmpty(targetNorm) &&
+                    string.Equals(NormSheetName(sp.SheetName), targetNorm, StringComparison.OrdinalIgnoreCase))
                 {
                     return sp;
                 }
