@@ -23,8 +23,10 @@ namespace LeonardoEngineerStudio
         public string[] inputSelectors { get; set; }
         public string[] sendButtonSelectors { get; set; }
         public string[] generatingSelectors { get; set; }
+        public string[] userMessageSelectors { get; set; }
         public string[] assistantMessageSelectors { get; set; }
         public string[] replyCodeSelectors { get; set; }
+        public string[] codeCopyButtonSelectors { get; set; }
         public string[] copyButtonSelectors { get; set; }
         public string[] loginOrChallengeSelectors { get; set; }
     }
@@ -33,6 +35,9 @@ namespace LeonardoEngineerStudio
     {
         [DllImport("dwmapi.dll")]
         private static extern int DwmSetWindowAttribute(IntPtr hwnd, int attr, ref int attrValue, int attrSize);
+
+        [DllImport("user32.dll")]
+        private static extern uint GetClipboardSequenceNumber();
 
         private SplitContainer _split;
         private Panel _leftHost;
@@ -73,6 +78,7 @@ namespace LeonardoEngineerStudio
         private LayoutAuditReport _layoutAudit = null;
         private UpdateCheckResult _updateInfo = null;
         private List<Dictionary<string, object>> _recentPdfs = new List<Dictionary<string, object>>();
+        private string _logoPreviewDataUri = "";
         private List<UniqueTranslationItem> _uniqueItems = new List<UniqueTranslationItem>();
         private Dictionary<string, UniqueTranslationItem> _uniqueById = new Dictionary<string, UniqueTranslationItem>(StringComparer.OrdinalIgnoreCase);
         private List<string> _discoveredLayers = new List<string>();
@@ -107,6 +113,10 @@ namespace LeonardoEngineerStudio
             _tm = new TranslationMemoryStore();
             _converter = CadConverter.DetectConverter(_settings.ConverterMode, _settings.CustomConverterPath);
             _activeProvider = string.Equals(_settings.ActiveProvider, "claude", StringComparison.OrdinalIgnoreCase) ? "claude" : "chatgpt";
+            if (_settings.OfficeHeader != null && !string.IsNullOrWhiteSpace(_settings.OfficeHeader.LogoPath))
+            {
+                _logoPreviewDataUri = OfficeComEngine.GetLogoDataUri(_settings.OfficeHeader.LogoPath);
+            }
 
             LoadSiteAdapters();
             InitializeWindow();
@@ -519,10 +529,7 @@ namespace LeonardoEngineerStudio
                 }
                 else if (Directory.Exists(p))
                 {
-                    candidates.AddRange(Directory.GetFiles(p, "*.dwg", SearchOption.AllDirectories));
-                    candidates.AddRange(Directory.GetFiles(p, "*.dxf", SearchOption.AllDirectories));
-                    candidates.AddRange(Directory.GetFiles(p, "*.xlsx", SearchOption.AllDirectories));
-                    candidates.AddRange(Directory.GetFiles(p, "*.docx", SearchOption.AllDirectories));
+                    candidates.AddRange(Directory.GetFiles(p, "*.*", SearchOption.AllDirectories));
                 }
             }
 
@@ -531,7 +538,7 @@ namespace LeonardoEngineerStudio
             {
                 string full = Path.GetFullPath(candidates[i]);
                 string ext = Path.GetExtension(full).ToLowerInvariant();
-                if (ext != ".dwg" && ext != ".dxf" && ext != ".xlsx" && ext != ".docx") continue;
+                if (!OfficeComEngine.IsSupportedExtension(ext)) continue;
                 string fNameOnly = Path.GetFileName(full);
                 if (fNameOnly.StartsWith("~$")) continue;
 
@@ -584,14 +591,49 @@ namespace LeonardoEngineerStudio
                 {
                     using (OpenFileDialog dlg = new OpenFileDialog())
                     {
-                        dlg.Title = "Select CAD / Excel / Word Files (.dwg, .dxf, .xlsx, .docx)";
-                        dlg.Filter = "All Supported (*.dwg;*.dxf;*.xlsx;*.docx)|*.dwg;*.dxf;*.xlsx;*.docx|CAD Drawings (*.dwg;*.dxf)|*.dwg;*.dxf|Office Documents (*.xlsx;*.docx)|*.xlsx;*.docx";
+                        dlg.Title = "Select CAD, Excel or Word Files";
+                        dlg.Filter = "All Supported (*.dwg;*.dxf;*.xls;*.xlsx;*.xlsm;*.xlsb;*.xltx;*.xltm;*.doc;*.docx;*.docm;*.rtf)|*.dwg;*.dxf;*.xls;*.xlsx;*.xlsm;*.xlsb;*.xltx;*.xltm;*.doc;*.docx;*.docm;*.rtf|CAD (*.dwg;*.dxf)|*.dwg;*.dxf|Excel (*.xls;*.xlsx;*.xlsm;*.xlsb;*.xltx;*.xltm)|*.xls;*.xlsx;*.xlsm;*.xlsb;*.xltx;*.xltm|Word (*.doc;*.docx;*.docm;*.rtf)|*.doc;*.docx;*.docm;*.rtf";
                         dlg.Multiselect = true;
                         if (dlg.ShowDialog(this) == DialogResult.OK)
                         {
                             AddPathsToQueue(dlg.FileNames);
                         }
                     }
+                }
+                else if (action == "pickHeaderLogo")
+                {
+                    using (OpenFileDialog dlg = new OpenFileDialog())
+                    {
+                        dlg.Title = "Chọn Logo / Ảnh cho Custom Header";
+                        dlg.Filter = "Image / Logo Files (*.png;*.jpg;*.jpeg;*.bmp;*.gif;*.tif;*.tiff;*.ico;*.webp;*.svg)|*.png;*.jpg;*.jpeg;*.bmp;*.gif;*.tif;*.tiff;*.ico;*.webp;*.svg|All Files (*.*)|*.*";
+                        if (dlg.ShowDialog(this) == DialogResult.OK)
+                        {
+                            if (_settings.OfficeHeader == null) _settings.OfficeHeader = new OfficeHeaderConfig();
+                            string normPng;
+                            string normErr;
+                            if (OfficeComEngine.NormalizeLogoToPng(dlg.FileName, out normPng, out normErr))
+                            {
+                                _settings.OfficeHeader.LogoPath = dlg.FileName;
+                                _logoPreviewDataUri = OfficeComEngine.GetLogoDataUri(dlg.FileName);
+                                SettingsStore.Save(_settings);
+                                AddLog("Đã chọn Logo Header: " + Path.GetFileName(dlg.FileName));
+                            }
+                            else
+                            {
+                                AddLog("Lỗi logo: " + normErr);
+                            }
+                            PushStateToUi();
+                        }
+                    }
+                }
+                else if (action == "clearHeaderLogo")
+                {
+                    if (_settings.OfficeHeader == null) _settings.OfficeHeader = new OfficeHeaderConfig();
+                    _settings.OfficeHeader.LogoPath = "";
+                    _logoPreviewDataUri = "";
+                    SettingsStore.Save(_settings);
+                    AddLog("Đã xóa Logo Header.");
+                    PushStateToUi();
                 }
                 else if (action == "pickFolder")
                 {
@@ -799,7 +841,7 @@ namespace LeonardoEngineerStudio
                 }
                 else if (action == "captureReply")
                 {
-                    await CaptureReplyFromActiveAiAsync(false);
+                    await CaptureReplyFromActiveAiAsync(_autoQueueRunning);
                 }
                 else if (action == "copyPrompt")
                 {
@@ -904,6 +946,13 @@ namespace LeonardoEngineerStudio
                     if (oh.ContainsKey("RightText") && oh["RightText"] != null) _settings.OfficeHeader.RightText = oh["RightText"].ToString();
                     if (oh.ContainsKey("FontName") && oh["FontName"] != null) _settings.OfficeHeader.FontName = oh["FontName"].ToString();
                     if (oh.ContainsKey("ColorHex") && oh["ColorHex"] != null) _settings.OfficeHeader.ColorHex = oh["ColorHex"].ToString();
+                    if (oh.ContainsKey("LogoPath") && oh["LogoPath"] != null) _settings.OfficeHeader.LogoPath = oh["LogoPath"].ToString();
+                    if (oh.ContainsKey("LogoPosition") && oh["LogoPosition"] != null) _settings.OfficeHeader.LogoPosition = oh["LogoPosition"].ToString();
+                    if (oh.ContainsKey("LogoHeightMm") && oh["LogoHeightMm"] != null)
+                    {
+                        int lmm;
+                        if (int.TryParse(oh["LogoHeightMm"].ToString(), out lmm) && lmm >= 4 && lmm <= 50) _settings.OfficeHeader.LogoHeightMm = lmm;
+                    }
                     if (oh.ContainsKey("FontSize") && oh["FontSize"] != null)
                     {
                         int fsz;
@@ -922,6 +971,7 @@ namespace LeonardoEngineerStudio
                 if (po.ContainsKey("ColorMode") && po["ColorMode"] != null) _settings.PrintOptions.ColorMode = po["ColorMode"].ToString();
                 if (po.ContainsKey("Quality") && po["Quality"] != null) _settings.PrintOptions.Quality = po["Quality"].ToString();
                 if (po.ContainsKey("PlotArea") && po["PlotArea"] != null) _settings.PrintOptions.PlotArea = po["PlotArea"].ToString();
+                if (po.ContainsKey("ExcelScaleMode") && po["ExcelScaleMode"] != null) _settings.PrintOptions.ExcelScaleMode = po["ExcelScaleMode"].ToString();
                 if (po.ContainsKey("FitToPaper") && po["FitToPaper"] != null) _settings.PrintOptions.FitToPaper = Convert.ToBoolean(po["FitToPaper"]);
                 if (po.ContainsKey("CenterPlot") && po["CenterPlot"] != null) _settings.PrintOptions.CenterPlot = Convert.ToBoolean(po["CenterPlot"]);
             }
@@ -1040,11 +1090,21 @@ namespace LeonardoEngineerStudio
                 CadFileJob job = _jobs[i];
                 try
                 {
-                    if (job.Extension == ".xlsx" || job.Extension == ".docx")
+                    if (OfficeComEngine.IsOfficeExtension(job.Extension))
                     {
-                        OfficeScanResult osr = job.Extension == ".xlsx"
-                            ? OfficeExcelEngine.ScanXlsx(job.Path, job.Id, _settings)
-                            : OfficeWordEngine.ScanDocx(job.Path, job.Id, _settings);
+                        OfficeScanResult osr;
+                        if (OfficeComEngine.IsExcelExtension(job.Extension))
+                        {
+                            osr = OfficeComEngine.IsExcelAvailable()
+                                ? OfficeComEngine.ScanExcelCom(job.Path, job.Id, _settings)
+                                : OfficeExcelEngine.ScanXlsx(job.Path, job.Id, _settings);
+                        }
+                        else
+                        {
+                            osr = OfficeComEngine.IsWordAvailable()
+                                ? OfficeComEngine.ScanWordCom(job.Path, job.Id, _settings)
+                                : OfficeWordEngine.ScanDocx(job.Path, job.Id, _settings);
+                        }
                         job.EntityCount = osr.TotalTextUnits;
                         job.TranslatableCount = osr.Occurrences.Count;
                         job.Layers = osr.PartNames;
@@ -1119,15 +1179,28 @@ namespace LeonardoEngineerStudio
                     CadFileJob job = _jobs[i];
                     try
                     {
-                        if (job.Extension == ".xlsx" || job.Extension == ".docx")
+                        if (OfficeComEngine.IsOfficeExtension(job.Extension))
                         {
                             job.Status = "scanning";
-                            job.StageMessage = "Scanning Office OpenXML (" + job.Extension.ToUpperInvariant() + ")...";
+                            string engineLabel = OfficeComEngine.IsExcelExtension(job.Extension)
+                                ? (OfficeComEngine.IsExcelAvailable() ? "Excel COM" : "OpenXML")
+                                : (OfficeComEngine.IsWordAvailable() ? "Word COM" : "OpenXML");
+                            job.StageMessage = "Scanning " + job.Extension.ToUpperInvariant() + " via " + engineLabel + "...";
                             BeginInvoke((Action)PushStateToUi);
 
-                            OfficeScanResult osr = job.Extension == ".xlsx"
-                                ? OfficeExcelEngine.ScanXlsx(job.Path, job.Id, _settings)
-                                : OfficeWordEngine.ScanDocx(job.Path, job.Id, _settings);
+                            OfficeScanResult osr;
+                            if (OfficeComEngine.IsExcelExtension(job.Extension))
+                            {
+                                osr = OfficeComEngine.IsExcelAvailable()
+                                    ? OfficeComEngine.ScanExcelCom(job.Path, job.Id, _settings)
+                                    : OfficeExcelEngine.ScanXlsx(job.Path, job.Id, _settings);
+                            }
+                            else
+                            {
+                                osr = OfficeComEngine.IsWordAvailable()
+                                    ? OfficeComEngine.ScanWordCom(job.Path, job.Id, _settings)
+                                    : OfficeWordEngine.ScanDocx(job.Path, job.Id, _settings);
+                            }
                             job.EntityCount = osr.TotalTextUnits;
                             job.TranslatableCount = osr.Occurrences.Count;
                             job.Layers = osr.PartNames;
@@ -1435,6 +1508,19 @@ namespace LeonardoEngineerStudio
             }
         }
 
+        private static List<string> ExtractExpectedIdSamples(FileBatch batch)
+        {
+            List<string> ids = new List<string>();
+            if (batch == null || batch.Items == null || batch.Items.Count == 0) return ids;
+            for (int i = 0; i < batch.Items.Count && i < 4; i++)
+            {
+                if (!string.IsNullOrEmpty(batch.Items[i].Id)) ids.Add(batch.Items[i].Id);
+            }
+            string lastId = batch.Items[batch.Items.Count - 1].Id;
+            if (!string.IsNullOrEmpty(lastId) && !ids.Contains(lastId)) ids.Add(lastId);
+            return ids;
+        }
+
         private async Task InjectCurrentBatchAsync(bool autoSend)
         {
             FileBatch batch = GetCurrentBatch();
@@ -1452,14 +1538,18 @@ namespace LeonardoEngineerStudio
                 return;
             }
 
+            try { aiView.Focus(); } catch { }
+
             string prompt = _isAiShortenBatch && _layoutAudit != null
                 ? LayoutBeautifier.BuildAiShortenPrompt(_layoutAudit.Issues, _uniqueById, _settings.TargetLang)
                 : PromptComposer.BuildBatchPrompt(batch.Items, _settings, _currentBatchIndex + 1, _pendingBatches.Count, batch.FileName);
             UpdateBridgeStatus(string.Format("Injecting {0} ({1}/{2}, {3} items) into {4}...",
                 batch.FileName, _currentBatchIndex + 1, _pendingBatches.Count, batch.Items.Count, adapter.name));
 
-            // Snapshot assistant turn counts & signature before sending so we detect genuinely new output in the same chat
-            Dictionary<string, object> snap = await ReadPollSnapshotAsync(aiView, adapter);
+            List<string> expectedIds = ExtractExpectedIdSamples(batch);
+
+            // Snapshot assistant turn counts & signature before sending
+            Dictionary<string, object> snap = await ReadPollSnapshotAsync(aiView, adapter, expectedIds);
             string prevCode = (snap != null && snap.ContainsKey("lastCode") && snap["lastCode"] != null) ? snap["lastCode"].ToString() : "";
             _lastCapturedSignature = ComputeSha256(prevCode);
             _beforeAssistantCount = (snap != null && snap.ContainsKey("assistantCount") && snap["assistantCount"] != null) ? Convert.ToInt32(snap["assistantCount"]) : 0;
@@ -1481,10 +1571,40 @@ namespace LeonardoEngineerStudio
             if (res == null || !res.ContainsKey("ok") || !Convert.ToBoolean(res["ok"]))
             {
                 string err = (res != null && res.ContainsKey("error")) ? res["error"].ToString() : "Editor selector not found";
-                // Fallback: put prompt into clipboard so user can Ctrl+V immediately
                 try { Clipboard.SetText(prompt); } catch { }
                 PauseAutoQueue("Could not auto-inject (" + err + "). Prompt copied to clipboard — paste in chat, send, then click Capture Reply.");
                 return;
+            }
+
+            if (autoSend)
+            {
+                // Verify submission actually fired (composer cleared or generating started); if still stuck in draft, trigger send retry once
+                bool submitted = false;
+                for (int w = 0; w < 6; w++)
+                {
+                    await Task.Delay(550);
+                    Dictionary<string, object> chk = await ReadPollSnapshotAsync(aiView, adapter, expectedIds);
+                    if (chk != null)
+                    {
+                        bool genNow = chk.ContainsKey("generating") && Convert.ToBoolean(chk["generating"]);
+                        int draftLen = chk.ContainsKey("composerLen") && chk["composerLen"] != null ? Convert.ToInt32(chk["composerLen"]) : 0;
+                        int asstNow = chk.ContainsKey("assistantCount") && chk["assistantCount"] != null ? Convert.ToInt32(chk["assistantCount"]) : 0;
+                        if (genNow || draftLen < 12 || asstNow > _beforeAssistantCount)
+                        {
+                            submitted = true;
+                            break;
+                        }
+                        if (w == 3)
+                        {
+                            // Retry send click once cleanly if composer still holds the injected draft
+                            await aiView.CoreWebView2.ExecuteScriptAsync(BuildClickSendOnlyScript(adapter));
+                        }
+                    }
+                }
+                if (!submitted)
+                {
+                    AddLog("Notice: Auto-send check timed out for " + batch.FileName + "; continuing to watch for reply (you can press Enter in chat if draft is still visible).");
+                }
             }
 
             SetJobStatus(batch.FileId, "translating", string.Format("Translating via {0} ({1} items)...", adapter.name, batch.Items.Count));
@@ -1513,7 +1633,7 @@ namespace LeonardoEngineerStudio
                 WebView2 aiView = GetActiveAiView();
                 if (adapter == null || aiView == null || aiView.CoreWebView2 == null) return;
 
-                if ((DateTime.UtcNow - _batchSentAtUtc).TotalSeconds < 2.5)
+                if ((DateTime.UtcNow - _batchSentAtUtc).TotalSeconds < 2.0)
                 {
                     return;
                 }
@@ -1524,7 +1644,11 @@ namespace LeonardoEngineerStudio
                     return;
                 }
 
-                Dictionary<string, object> info = await ReadPollSnapshotAsync(aiView, adapter);
+                FileBatch activeBatch = GetCurrentBatch();
+                if (activeBatch == null) return;
+                List<string> expectedIds = ExtractExpectedIdSamples(activeBatch);
+
+                Dictionary<string, object> info = await ReadPollSnapshotAsync(aiView, adapter, expectedIds);
                 if (info == null) return;
 
                 if (info.ContainsKey("challenge") && Convert.ToBoolean(info["challenge"]))
@@ -1539,9 +1663,9 @@ namespace LeonardoEngineerStudio
                 int copyBtnCount = (info.ContainsKey("copyBtnCount") && info["copyBtnCount"] != null) ? Convert.ToInt32(info["copyBtnCount"]) : 0;
                 string codeText = info.ContainsKey("lastCode") && info["lastCode"] != null ? info["lastCode"].ToString() : "";
 
-                UpdateBridgeStatus(string.Format("Waiting {0} ({1}/{2}) | gen={3} turns={4} code={5} copy={6}",
+                UpdateBridgeStatus(string.Format("Waiting {0} ({1}/{2}) | gen={3} turns={4} code={5}",
                     adapter.name, _currentBatchIndex + 1, _pendingBatches.Count,
-                    generating ? "yes" : "no", assistantCount, codeCount, copyBtnCount));
+                    generating ? "yes" : "no", assistantCount, codeCount));
 
                 if (generating)
                 {
@@ -1550,9 +1674,6 @@ namespace LeonardoEngineerStudio
                     return;
                 }
 
-                FileBatch activeBatch = GetCurrentBatch();
-                if (activeBatch == null) return;
-
                 bool isNewTurn = (assistantCount > _beforeAssistantCount) ||
                                  (codeCount > _beforeCodeCount) ||
                                  (copyBtnCount > _beforeCopyBtnCount);
@@ -1560,9 +1681,9 @@ namespace LeonardoEngineerStudio
                 bool hasExpected = !string.IsNullOrWhiteSpace(codeText) &&
                                    PromptComposer.ContainsAnyExpectedId(codeText, activeBatch.Items);
 
-                // If DOM text was truncated by CodeMirror virtualization (missing expected IDs or empty)
-                // and a new assistant turn / copy button is visible, click Copy to read full unvirtualized JSON!
-                if (!hasExpected && isNewTurn && copyBtnCount > 0 &&
+                // If DOM didn't expose full JSON yet after generation stopped, trigger Copy fallback inside newest assistant turn!
+                double elapsedSec = (DateTime.UtcNow - _batchSentAtUtc).TotalSeconds;
+                if (!hasExpected && (isNewTurn || elapsedSec >= 7.0) &&
                     (DateTime.UtcNow - _lastCopyTryUtc).TotalSeconds >= 5.0)
                 {
                     _lastCopyTryUtc = DateTime.UtcNow;
@@ -1577,8 +1698,9 @@ namespace LeonardoEngineerStudio
                     }
                 }
 
+                // Capture as soon as current batch IDs match & stay stable (do not require assistantCount bump because batches share unique per-scan IDs)
                 string sig = ComputeSha256(codeText);
-                if (hasExpected && (isNewTurn || sig != _lastCapturedSignature))
+                if (hasExpected && sig != _lastCapturedSignature)
                 {
                     if (sig == _pendingStableSig)
                     {
@@ -1614,7 +1736,8 @@ namespace LeonardoEngineerStudio
             if (adapter == null || aiView == null || aiView.CoreWebView2 == null) return;
 
             FileBatch activeBatch = GetCurrentBatch();
-            Dictionary<string, object> info = await ReadPollSnapshotAsync(aiView, adapter);
+            List<string> expectedIds = ExtractExpectedIdSamples(activeBatch);
+            Dictionary<string, object> info = await ReadPollSnapshotAsync(aiView, adapter, expectedIds);
             string codeText = (info != null && info.ContainsKey("lastCode") && info["lastCode"] != null) ? info["lastCode"].ToString() : "";
 
             bool valid = !string.IsNullOrWhiteSpace(codeText) &&
@@ -1635,6 +1758,8 @@ namespace LeonardoEngineerStudio
                 AddLog("No complete JSON reply block found yet in " + adapter.name + ". You can click Copy in chat and Paste JSON.");
                 return;
             }
+            _waitingForReply = false;
+            _pollTimer.Stop();
             await ProcessCapturedTextAsync(codeText, fromAutoLoop);
         }
 
@@ -1820,8 +1945,8 @@ namespace LeonardoEngineerStudio
                     {
                         string baseName = Path.GetFileNameWithoutExtension(job.FileName);
 
-                        // Office documents (.xlsx / .docx)
-                        if (job.Extension == ".xlsx" || job.Extension == ".docx")
+                        // Office documents (.xls/.xlsx/.xlsm/.xlsb/.doc/.docx/.docm/.rtf)
+                        if (OfficeComEngine.IsOfficeExtension(job.Extension))
                         {
                             job.Status = "patching";
                             job.StageMessage = "Exporting " + job.Extension.ToUpperInvariant() + " + Header...";
@@ -1833,9 +1958,37 @@ namespace LeonardoEngineerStudio
                                 if (_occurrences[k].FileId == job.Id) fileOccs.Add(_occurrences[k]);
                             }
                             string dstOffice = Path.Combine(outDir, baseName + "_translated" + job.Extension);
-                            int patched = job.Extension == ".xlsx"
-                                ? OfficeExcelEngine.PatchXlsx(job.Path, dstOffice, fileOccs, _uniqueById, _settings, _settings.OfficeHeader, _settings.AutoBeautifyLayout)
-                                : OfficeWordEngine.PatchDocx(job.Path, dstOffice, fileOccs, _uniqueById, _settings, _settings.OfficeHeader, _settings.AutoBeautifyLayout);
+                            int patched = 0;
+                            if (OfficeComEngine.IsExcelExtension(job.Extension))
+                            {
+                                if (OfficeComEngine.IsExcelAvailable())
+                                {
+                                    patched = OfficeComEngine.PatchExcelCom(job.Path, dstOffice, fileOccs, _uniqueById, _settings, _settings.OfficeHeader, _settings.AutoBeautifyLayout);
+                                }
+                                else if (job.Extension == ".xlsx")
+                                {
+                                    patched = OfficeExcelEngine.PatchXlsx(job.Path, dstOffice, fileOccs, _uniqueById, _settings, _settings.OfficeHeader, _settings.AutoBeautifyLayout);
+                                }
+                                else
+                                {
+                                    throw new InvalidOperationException("Microsoft Excel is required for " + job.Extension);
+                                }
+                            }
+                            else
+                            {
+                                if (OfficeComEngine.IsWordAvailable())
+                                {
+                                    patched = OfficeComEngine.PatchWordCom(job.Path, dstOffice, fileOccs, _uniqueById, _settings, _settings.OfficeHeader);
+                                }
+                                else if (job.Extension == ".docx")
+                                {
+                                    patched = OfficeWordEngine.PatchDocx(job.Path, dstOffice, fileOccs, _uniqueById, _settings, _settings.OfficeHeader, _settings.AutoBeautifyLayout);
+                                }
+                                else
+                                {
+                                    throw new InvalidOperationException("Microsoft Word is required for " + job.Extension);
+                                }
+                            }
 
                             job.OutputPath = dstOffice;
                             job.Status = "done";
@@ -2015,13 +2168,13 @@ namespace LeonardoEngineerStudio
             for (int i = 0; i < _jobs.Count; i++)
             {
                 CadFileJob j = _jobs[i];
-                if (j.Extension != ".dwg" && j.Extension != ".dxf") continue;
+                if (!OfficeComEngine.IsSupportedExtension(j.Extension)) continue;
                 if (!string.IsNullOrEmpty(targetFileId) && !string.Equals(j.Id, targetFileId, StringComparison.OrdinalIgnoreCase)) continue;
                 toPrint.Add(j);
             }
             if (toPrint.Count == 0)
             {
-                AddLog("Không tìm thấy file .DWG / .DXF nào để in PDF.");
+                AddLog("Không tìm thấy file nào hỗ trợ in PDF trong hàng đợi.");
                 return;
             }
 
@@ -2033,29 +2186,43 @@ namespace LeonardoEngineerStudio
             Directory.CreateDirectory(outDir);
 
             CadPrintOptions opt = _settings.PrintOptions ?? new CadPrintOptions();
-            AddLog(string.Format("Plotting {0} CAD file(s) -> PDF ({1} {2}, {3}, {4})...",
-                toPrint.Count, opt.PaperSize, opt.Orientation, opt.ColorMode, opt.PlotArea));
+            AddLog(string.Format("Printing {0} file(s) -> PDF ({1} {2}, {3}, {4})...",
+                toPrint.Count, opt.PaperSize, opt.Orientation, opt.ColorMode, opt.Quality));
 
             await Task.Run(delegate
             {
                 for (int i = 0; i < toPrint.Count; i++)
                 {
                     CadFileJob job = toPrint[i];
-                    string srcCad = (!string.IsNullOrEmpty(job.OutputPath) && File.Exists(job.OutputPath))
+                    string srcFile = (!string.IsNullOrEmpty(job.OutputPath) && File.Exists(job.OutputPath))
                         ? job.OutputPath
                         : job.Path;
-                    string pdfName = Path.GetFileNameWithoutExtension(srcCad) + ".pdf";
+                    string pdfName = Path.GetFileNameWithoutExtension(srcFile) + ".pdf";
                     CadPrintOptions fileOpt = new CadPrintOptions();
                     fileOpt.PaperSize = opt.PaperSize;
                     fileOpt.Orientation = opt.Orientation;
                     fileOpt.ColorMode = opt.ColorMode;
                     fileOpt.Quality = opt.Quality;
                     fileOpt.PlotArea = opt.PlotArea;
+                    fileOpt.ExcelScaleMode = opt.ExcelScaleMode;
                     fileOpt.FitToPaper = opt.FitToPaper;
                     fileOpt.CenterPlot = opt.CenterPlot;
                     fileOpt.OutputPdfPath = Path.Combine(outDir, pdfName);
 
-                    CadPrintResult res = CadPrinter.PrintDwgToPdf(srcCad, fileOpt, _converter, delegate(string m) { AddLogSafe(m); });
+                    CadPrintResult res;
+                    if (OfficeComEngine.IsExcelExtension(job.Extension))
+                    {
+                        res = OfficeComEngine.PrintExcelToPdfCom(srcFile, fileOpt, delegate(string m) { AddLogSafe(m); });
+                    }
+                    else if (OfficeComEngine.IsWordExtension(job.Extension))
+                    {
+                        res = OfficeComEngine.PrintWordToPdfCom(srcFile, fileOpt, delegate(string m) { AddLogSafe(m); });
+                    }
+                    else
+                    {
+                        res = CadPrinter.PrintDwgToPdf(srcFile, fileOpt, _converter, delegate(string m) { AddLogSafe(m); });
+                    }
+
                     Dictionary<string, object> rec = new Dictionary<string, object>();
                     rec["FileName"] = pdfName;
                     rec["PdfPath"] = res.PdfPath;
@@ -2065,7 +2232,7 @@ namespace LeonardoEngineerStudio
                     BeginInvoke((Action)delegate
                     {
                         _recentPdfs.Insert(0, rec);
-                        if (_recentPdfs.Count > 20) _recentPdfs.RemoveAt(_recentPdfs.Count - 1);
+                        if (_recentPdfs.Count > 25) _recentPdfs.RemoveAt(_recentPdfs.Count - 1);
                         PushStateToUi();
                     });
                 }
@@ -2124,17 +2291,57 @@ namespace LeonardoEngineerStudio
             }
         }
 
-        private async Task<Dictionary<string, object>> ReadPollSnapshotAsync(WebView2 view, SiteAdapterConfig adapter)
+        private async Task<Dictionary<string, object>> ReadPollSnapshotAsync(WebView2 view, SiteAdapterConfig adapter, List<string> expectedIds)
         {
             try
             {
-                string raw = await view.CoreWebView2.ExecuteScriptAsync(BuildPollScript(adapter));
+                string raw = await view.CoreWebView2.ExecuteScriptAsync(BuildPollScript(adapter, expectedIds));
                 return ParseScriptResult(raw);
             }
             catch
             {
                 return null;
             }
+        }
+
+        private string BuildClickSendOnlyScript(SiteAdapterConfig adapter)
+        {
+            string adapterJson = _json.Serialize(adapter);
+            return @"(function(){
+  try {
+    var cfg = " + adapterJson + @";
+    function isVis(node) {
+      if (!node) return false;
+      var st = window.getComputedStyle(node);
+      if (st.display === 'none' || st.visibility === 'hidden') return false;
+      var r = node.getBoundingClientRect();
+      return r.width > 6 && r.height > 6;
+    }
+    if (cfg.sendButtonSelectors) {
+      for (var j = 0; j < cfg.sendButtonSelectors.length; j++) {
+        var list = document.querySelectorAll(cfg.sendButtonSelectors[j]);
+        for (var k = list.length - 1; k >= 0; k--) {
+          var cand = list[k];
+          if (cand && isVis(cand) && !cand.disabled && cand.getAttribute('aria-disabled') !== 'true') {
+            cand.click();
+            return { sent: true };
+          }
+        }
+      }
+    }
+    if (cfg.inputSelectors) {
+      for (var i = 0; i < cfg.inputSelectors.length; i++) {
+        var el = document.querySelector(cfg.inputSelectors[i]);
+        if (el && isVis(el)) {
+          el.focus();
+          el.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', code: 'Enter', keyCode: 13, which: 13, bubbles: true }));
+          return { sent: true, enter: true };
+        }
+      }
+    }
+    return { sent: false };
+  } catch (e) { return { sent: false }; }
+})();";
         }
 
         private string BuildInjectScript(SiteAdapterConfig adapter, string prompt, bool autoSend)
@@ -2179,23 +2386,36 @@ namespace LeonardoEngineerStudio
       var setter = Object.getOwnPropertyDescriptor(window.HTMLTextAreaElement.prototype, 'value').set;
       if (setter) setter.call(el, text); else el.value = text;
       el.dispatchEvent(new Event('input', { bubbles: true }));
+      el.dispatchEvent(new Event('change', { bubbles: true }));
     } else {
+      // Clear previous draft cleanly
       try {
-        var sel = window.getSelection();
-        var range = document.createRange();
-        range.selectNodeContents(el);
-        sel.removeAllRanges();
-        sel.addRange(range);
-        document.execCommand('insertText', false, text);
-      } catch(ex) {}
-      if (((el.innerText || '').trim().length) === 0) {
+        var sel0 = window.getSelection();
+        var rng0 = document.createRange();
+        rng0.selectNodeContents(el);
+        sel0.removeAllRanges();
+        sel0.addRange(rng0);
+        document.execCommand('delete', false, null);
+      } catch(ex0) {}
+
+      // Prefer DataTransfer ClipboardEvent('paste') first on ProseMirror/contenteditable (works cleanly without losing line breaks)
+      try {
+        var dt = new DataTransfer();
+        dt.setData('text/plain', text);
+        el.dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true }));
+      } catch(ex1) {}
+
+      if (((el.innerText || '').trim().length) < 10) {
         try {
-          var dt = new DataTransfer();
-          dt.setData('text/plain', text);
-          el.dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true }));
+          var sel = window.getSelection();
+          var range = document.createRange();
+          range.selectNodeContents(el);
+          sel.removeAllRanges();
+          sel.addRange(range);
+          document.execCommand('insertText', false, text);
         } catch(ex2) {}
       }
-      if (((el.innerText || '').trim().length) === 0) {
+      if (((el.innerText || '').trim().length) < 10) {
         el.textContent = text;
       }
       el.dispatchEvent(new InputEvent('input', { bubbles: true, inputType: 'insertText', data: text }));
@@ -2223,11 +2443,12 @@ namespace LeonardoEngineerStudio
           btn.click();
           return;
         }
-        if (tries >= 16) {
+        if (tries >= 18) {
           clearInterval(sendTimer);
+          el.focus();
           el.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', code: 'Enter', keyCode: 13, which: 13, bubbles: true }));
         }
-      }, 250);
+      }, 220);
     }
     return { ok: true };
   } catch (e) {
@@ -2236,12 +2457,14 @@ namespace LeonardoEngineerStudio
 })();";
         }
 
-        private string BuildPollScript(SiteAdapterConfig adapter)
+        private string BuildPollScript(SiteAdapterConfig adapter, List<string> expectedIds)
         {
             string adapterJson = _json.Serialize(adapter);
+            string idsJson = _json.Serialize(expectedIds ?? new List<string>());
             return @"(function(){
   try {
     var cfg = " + adapterJson + @";
+    var expIds = " + idsJson + @";
     function isVis(node) {
       if (!node) return false;
       var st = window.getComputedStyle(node);
@@ -2249,6 +2472,14 @@ namespace LeonardoEngineerStudio
     }
     function isUserNode(node) {
       return !!(node && node.closest && node.closest('[data-message-author-role=""user""], [data-testid=""user-message""]'));
+    }
+    function hasExpectedId(txt) {
+      if (!txt || txt.indexOf('translation') < 0) return false;
+      if (!expIds || expIds.length === 0) return (txt.indexOf('[') >= 0 || txt.indexOf('{') >= 0);
+      for (var i = 0; i < expIds.length; i++) {
+        if (txt.indexOf(expIds[i]) >= 0) return true;
+      }
+      return false;
     }
     function readCmDoc(node) {
       var cur = node;
@@ -2268,6 +2499,12 @@ namespace LeonardoEngineerStudio
             return sub[s].cmView.view.state.doc.toString();
           }
         }
+        var lines = node.querySelectorAll('.cm-line');
+        if (lines && lines.length > 0) {
+          var arr = [];
+          for (var l = 0; l < lines.length; l++) arr.push(lines[l].innerText || lines[l].textContent || '');
+          return arr.join('\n');
+        }
       }
       return '';
     }
@@ -2281,7 +2518,7 @@ namespace LeonardoEngineerStudio
             var obj = cur[key];
             var stack = [obj];
             var seen = 0;
-            while (stack.length > 0 && seen < 25) {
+            while (stack.length > 0 && seen < 30) {
               seen++;
               var it = stack.pop();
               if (!it || typeof it !== 'object') continue;
@@ -2313,14 +2550,25 @@ namespace LeonardoEngineerStudio
     if (cfg.generatingSelectors) {
       for (var g = 0; g < cfg.generatingSelectors.length; g++) {
         var gn = document.querySelector(cfg.generatingSelectors[g]);
-        if (gn && isVis(gn)) { generating = true; break; }
+        if (gn && isVis(gn) && !gn.disabled) { generating = true; break; }
+      }
+    }
+    var composerLen = 0;
+    if (cfg.inputSelectors) {
+      for (var ip = 0; ip < cfg.inputSelectors.length; ip++) {
+        var inp = document.querySelector(cfg.inputSelectors[ip]);
+        if (inp && isVis(inp)) {
+          composerLen = ((inp.value !== undefined ? inp.value : inp.innerText) || '').trim().length;
+          break;
+        }
       }
     }
     var assistantCount = 0;
+    var lastAssistantNode = null;
     if (cfg.assistantMessageSelectors) {
       for (var a = 0; a < cfg.assistantMessageSelectors.length; a++) {
         var msgs = document.querySelectorAll(cfg.assistantMessageSelectors[a]);
-        if (msgs && msgs.length > 0) { assistantCount = msgs.length; break; }
+        if (msgs && msgs.length > 0) { assistantCount = msgs.length; lastAssistantNode = msgs[msgs.length - 1]; break; }
       }
     }
 
@@ -2340,67 +2588,70 @@ namespace LeonardoEngineerStudio
     var codeCount = 0;
     var source = 'none';
 
-    // Method A: CodeMirror 6 full document API (bypasses virtualization)
+    // Method A: CodeMirror 6 full doc API (scan newest-to-oldest, preferring expected batch IDs!)
     var cmNodes = document.querySelectorAll('.cm-content, .cm-editor');
-    var cmMatches = [];
-    for (var m = 0; m < cmNodes.length; m++) {
+    var cmBest = '';
+    for (var m = cmNodes.length - 1; m >= 0; m--) {
       if (isUserNode(cmNodes[m])) continue;
       var fullCm = readCmDoc(cmNodes[m]);
-      if (fullCm && fullCm.indexOf('translation') >= 0 && fullCm.indexOf('[') >= 0 && fullCm.indexOf(']') >= 0) {
-        cmMatches.push(fullCm);
+      if (fullCm && fullCm.indexOf('translation') >= 0) {
+        codeCount++;
+        if (hasExpectedId(fullCm)) { cmBest = fullCm; break; }
+        if (!cmBest) cmBest = fullCm;
       }
     }
-    if (cmMatches.length > 0) {
-      codeCount = cmMatches.length;
-      lastCode = cmMatches[cmMatches.length - 1];
+    if (cmBest && (hasExpectedId(cmBest) || (cmBest.indexOf('[') >= 0 && cmBest.indexOf(']') >= 0))) {
+      lastCode = cmBest;
       source = 'codemirror';
     }
 
-    // Method B: React props / fiber full text on assistant code containers
-    if (!lastCode && cfg.replyCodeSelectors) {
+    // Method B: React props / fiber (scan newest-to-oldest)
+    if (!hasExpectedId(lastCode) && cfg.replyCodeSelectors) {
       for (var r = 0; r < cfg.replyCodeSelectors.length; r++) {
         var rnodes = document.querySelectorAll(cfg.replyCodeSelectors[r]);
-        var rmatches = [];
-        for (var n = 0; n < rnodes.length; n++) {
+        for (var n = rnodes.length - 1; n >= 0; n--) {
           if (isUserNode(rnodes[n])) continue;
           var rtxt = readReactText(rnodes[n]);
-          if (rtxt) rmatches.push(rtxt);
+          if (rtxt && hasExpectedId(rtxt)) {
+            lastCode = rtxt;
+            source = 'react';
+            break;
+          }
         }
-        if (rmatches.length > 0) {
-          codeCount = rmatches.length;
-          lastCode = rmatches[rmatches.length - 1];
-          source = 'react';
-          break;
-        }
+        if (source === 'react') break;
       }
     }
 
-    // Method C: Standard DOM selectors
-    if (!lastCode && cfg.replyCodeSelectors) {
+    // Method C: Standard DOM selectors including newest assistant message body
+    if (!hasExpectedId(lastCode) && cfg.replyCodeSelectors) {
       for (var r2 = 0; r2 < cfg.replyCodeSelectors.length; r2++) {
         var nodes = document.querySelectorAll(cfg.replyCodeSelectors[r2]);
-        var matches = [];
-        for (var n2 = 0; n2 < nodes.length; n2++) {
+        for (var n2 = nodes.length - 1; n2 >= 0; n2--) {
           var nd = nodes[n2];
           if (isUserNode(nd)) continue;
           if (nd.closest && nd.closest('.cm-editor, .cm-content')) continue;
           var txt = (nd.innerText || nd.textContent || '').trim();
-          if (txt.indexOf('translation') >= 0 && (txt.indexOf('[') >= 0 || txt.indexOf('{') >= 0)) {
-            matches.push(txt);
+          if (hasExpectedId(txt)) {
+            lastCode = txt;
+            source = 'dom';
+            break;
           }
         }
-        if (matches.length > 0) {
-          codeCount = matches.length;
-          lastCode = matches[matches.length - 1];
-          source = 'dom';
-          break;
-        }
+        if (source === 'dom') break;
       }
     }
 
-    return { challenge: challenge, generating: generating, assistantCount: assistantCount, codeCount: codeCount, copyBtnCount: copyBtnCount, lastCode: lastCode, source: source };
+    if (!lastCode && lastAssistantNode) {
+      var bodyTxt = (lastAssistantNode.innerText || lastAssistantNode.textContent || '').trim();
+      if (hasExpectedId(bodyTxt)) {
+        lastCode = bodyTxt;
+        source = 'turn';
+      }
+    }
+
+    return { challenge: challenge, generating: generating, composerLen: composerLen, assistantCount: assistantCount, codeCount: codeCount, copyBtnCount: copyBtnCount, lastCode: lastCode, source: source };
   } catch (e) {
-    return { challenge: false, generating: false, assistantCount: 0, codeCount: 0, copyBtnCount: 0, lastCode: '', source: 'error', error: String(e) };
+    return { challenge: false, generating: false, composerLen: 0, assistantCount: 0, codeCount: 0, copyBtnCount: 0, lastCode: '', source: 'error', error: String(e) };
   }
 })();";
         }
@@ -2416,19 +2667,42 @@ namespace LeonardoEngineerStudio
       var st = window.getComputedStyle(node);
       if (st.display === 'none' || st.visibility === 'hidden') return false;
       var r = node.getBoundingClientRect();
-      return r.width > 4 && r.height > 4;
+      return r.width > 2 && r.height > 2;
     }
     function isUserNode(node) {
       return !!(node && node.closest && node.closest('[data-message-author-role=""user""], [data-testid=""user-message""]'));
     }
-    if (cfg.copyButtonSelectors) {
-      for (var i = 0; i < cfg.copyButtonSelectors.length; i++) {
-        var btns = document.querySelectorAll(cfg.copyButtonSelectors[i]);
+    // Prefer searching within the newest assistant turn first
+    var scope = document;
+    if (cfg.assistantMessageSelectors) {
+      for (var a = 0; a < cfg.assistantMessageSelectors.length; a++) {
+        var msgs = document.querySelectorAll(cfg.assistantMessageSelectors[a]);
+        if (msgs && msgs.length > 0) { scope = msgs[msgs.length - 1]; break; }
+      }
+    }
+    var pools = [cfg.codeCopyButtonSelectors || [], cfg.copyButtonSelectors || []];
+    for (var p = 0; p < pools.length; p++) {
+      var sels = pools[p];
+      for (var i = 0; i < sels.length; i++) {
+        var btns = scope.querySelectorAll(sels[i]);
         for (var j = btns.length - 1; j >= 0; j--) {
           var b = btns[j];
           if (!isUserNode(b) && isVis(b) && !b.disabled) {
             b.click();
-            return { clicked: true, selector: cfg.copyButtonSelectors[i] };
+            return { clicked: true, selector: sels[i] };
+          }
+        }
+      }
+    }
+    // Fallback: document-wide copy button outside user turns
+    if (scope !== document && cfg.copyButtonSelectors) {
+      for (var i2 = 0; i2 < cfg.copyButtonSelectors.length; i2++) {
+        var btns2 = document.querySelectorAll(cfg.copyButtonSelectors[i2]);
+        for (var j2 = btns2.length - 1; j2 >= 0; j2--) {
+          var b2 = btns2[j2];
+          if (!isUserNode(b2) && isVis(b2) && !b2.disabled) {
+            b2.click();
+            return { clicked: true, selector: cfg.copyButtonSelectors[i2] };
           }
         }
       }
@@ -2444,13 +2718,21 @@ namespace LeonardoEngineerStudio
         {
             try
             {
+                uint seqBefore = GetClipboardSequenceNumber();
                 string raw = await view.CoreWebView2.ExecuteScriptAsync(BuildClickCopyScript(adapter));
                 Dictionary<string, object> res = ParseScriptResult(raw);
                 if (res == null || !res.ContainsKey("clicked") || !Convert.ToBoolean(res["clicked"]))
                 {
                     return "";
                 }
-                await Task.Delay(350);
+                for (int i = 0; i < 4; i++)
+                {
+                    await Task.Delay(200);
+                    if (GetClipboardSequenceNumber() != seqBefore && Clipboard.ContainsText())
+                    {
+                        return Clipboard.GetText();
+                    }
+                }
                 if (Clipboard.ContainsText())
                 {
                     return Clipboard.GetText();
@@ -2495,10 +2777,27 @@ namespace LeonardoEngineerStudio
                     ? _pendingBatches[_currentBatchIndex]
                     : null;
 
+                int cadCount = 0;
+                int excelCount = 0;
+                int wordCount = 0;
+                for (int j = 0; j < _jobs.Count; j++)
+                {
+                    string jExt = _jobs[j].Extension;
+                    if (OfficeComEngine.IsCadExtension(jExt)) cadCount++;
+                    else if (OfficeComEngine.IsExcelExtension(jExt)) excelCount++;
+                    else if (OfficeComEngine.IsWordExtension(jExt)) wordCount++;
+                }
+
                 Dictionary<string, object> state = new Dictionary<string, object>();
                 state["version"] = AutoUpdater.CurrentVersion;
                 state["updateInfo"] = _updateInfo ?? new UpdateCheckResult();
                 state["converter"] = _converter;
+                state["excelComAvailable"] = OfficeComEngine.IsExcelAvailable();
+                state["wordComAvailable"] = OfficeComEngine.IsWordAvailable();
+                state["cadCount"] = cadCount;
+                state["excelCount"] = excelCount;
+                state["wordCount"] = wordCount;
+                state["logoPreviewDataUri"] = _logoPreviewDataUri ?? "";
                 state["settings"] = _settings;
                 state["tmCount"] = _tm.Count;
                 state["jobs"] = _jobs;
@@ -2630,8 +2929,10 @@ namespace LeonardoEngineerStudio
                     SiteAdapterConfig cl = parsed["claude"];
                     if (gpt.assistantMessageSelectors == null || gpt.assistantMessageSelectors.Length == 0 ||
                         gpt.copyButtonSelectors == null || gpt.copyButtonSelectors.Length == 0 ||
+                        gpt.codeCopyButtonSelectors == null || gpt.codeCopyButtonSelectors.Length == 0 ||
                         cl.assistantMessageSelectors == null || cl.assistantMessageSelectors.Length == 0 ||
-                        cl.copyButtonSelectors == null || cl.copyButtonSelectors.Length == 0)
+                        cl.copyButtonSelectors == null || cl.copyButtonSelectors.Length == 0 ||
+                        cl.codeCopyButtonSelectors == null || cl.codeCopyButtonSelectors.Length == 0)
                     {
                         needsUpgrade = true;
                     }

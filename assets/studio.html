@@ -255,12 +255,40 @@
   }
   .preset-chip.active { border-color: var(--hg-border-strong); background: var(--hg-gold-dim); color: var(--hg-gold-bright); }
 
-  /* HEADER PREVIEW */
+  /* HEADER PREVIEW & LOCK STATES */
+  .card-body { border: 0; padding: 0; margin: 0; min-width: 0; transition: opacity 150ms ease; }
+  .lock-badge {
+    display: none; font-size: 10.5px; font-weight: 700; color: var(--hg-amber);
+    background: var(--hg-amber-dim); border: 1px solid rgba(251, 191, 36, 0.45);
+    border-radius: 99px; padding: 2px 8px; text-transform: none; letter-spacing: 0;
+  }
+  .scope-pill {
+    font-size: 10px; font-weight: 700; color: var(--hg-gold-bright);
+    background: var(--hg-gold-dim); border: 1px solid var(--hg-border-hover);
+    border-radius: 99px; padding: 2px 8px; text-transform: none; letter-spacing: 0;
+  }
+  .card.is-locked .lock-badge { display: inline-flex; align-items: center; gap: 4px; }
+  .card.is-locked .scope-pill { display: none; }
+  .card.is-locked .card-body { opacity: 0.42; pointer-events: none; }
+
   .hdr-preview-paper {
     background: #FFFFFF; color: #333333; border-radius: 7px; padding: 8px 12px;
     border: 1px solid var(--hg-border-hover); border-bottom: 2px solid var(--hg-gold);
-    display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; margin-top: 8px;
-    font-size: 11px;
+    display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-top: 8px;
+    align-items: center; min-height: 46px; font-size: 11px;
+  }
+  .hdr-slot { display: flex; align-items: center; gap: 6px; min-width: 0; }
+  .hdr-slot.left { justify-content: flex-start; text-align: left; }
+  .hdr-slot.center { justify-content: center; text-align: center; }
+  .hdr-slot.right { justify-content: flex-end; text-align: right; }
+  .hdr-slot img { max-width: 90px; max-height: 36px; object-fit: contain; flex-shrink: 0; border-radius: 2px; }
+  .hdr-slot span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+  .scope-strip {
+    display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    padding: 6px 10px; margin-bottom: 9px; border-radius: 8px;
+    background: var(--hg-surface-recessed); border: 1px solid var(--hg-border);
+    font-size: 11px; color: var(--hg-text-soft);
   }
 
   /* REVIEW & LAYOUT */
@@ -339,10 +367,9 @@
         </div>
 
         <div class="fmt-pills">
-          <span class="fmt-pill">.DWG</span>
-          <span class="fmt-pill">.DXF</span>
-          <span class="fmt-pill">.XLSX (Excel)</span>
-          <span class="fmt-pill">.DOCX (Word)</span>
+          <span class="fmt-pill">.DWG / .DXF</span>
+          <span class="fmt-pill">.XLS / .XLSX / .XLSM / .XLSB</span>
+          <span class="fmt-pill">.DOC / .DOCX / .DOCM</span>
         </div>
 
         <button class="btn btn-gold hero-btn" id="btnAutoRun" onclick="toggleFullAuto()">
@@ -391,120 +418,165 @@
 
     <!-- TAB 2: SHIELD & CUSTOM HEADER -->
     <div class="section" id="tab-shield">
+      <div class="scope-strip" id="scopeBanner">
+        <span>Phạm vi hàng đợi:</span>
+        <span id="scopeCountsTxt" style="font-family:var(--font-mono);color:var(--hg-gold-bright);">Chưa có file</span>
+      </div>
+
       <!-- OFFICE CUSTOM HEADER STUDIO -->
-      <div class="card">
+      <div class="card" id="cardOfficeHeader">
         <div class="card-title">
-          <span>Custom Header — Excel (.xlsx) &amp; Word (.docx)</span>
-          <label class="toggle-row" style="padding:0;font-size:11px;text-transform:none;letter-spacing:0;">
-            <input type="checkbox" id="chkHeaderEnabled" onchange="onHeaderChanged()" />
-            <span>Bật chèn Header</span>
-          </label>
-        </div>
-
-        <div class="row" style="margin-bottom:8px;">
-          <label class="toggle-row" style="flex:1">
-            <input type="checkbox" id="chkHeaderExcel" onchange="onHeaderChanged()" />
-            <span>Áp dụng Excel (.xlsx)</span>
-          </label>
-          <label class="toggle-row" style="flex:1">
-            <input type="checkbox" id="chkHeaderWord" onchange="onHeaderChanged()" />
-            <span>Áp dụng Word (.docx)</span>
-          </label>
-          <label class="toggle-row">
-            <input type="checkbox" id="chkHeaderBold" onchange="onHeaderChanged()" />
-            <span>In đậm</span>
-          </label>
-        </div>
-
-        <div class="grid-3" style="margin-bottom:8px;">
-          <div>
-            <div class="muted-note" style="margin-bottom:3px;">Header Trái (Left)</div>
-            <input type="text" id="txtHeaderLeft" placeholder="{FILE}" oninput="updateHeaderPreview()" onchange="onHeaderChanged()" />
-          </div>
-          <div>
-            <div class="muted-note" style="margin-bottom:3px;">Header Giữa (Center)</div>
-            <input type="text" id="txtHeaderCenter" placeholder="Tên dự án / Công ty" oninput="updateHeaderPreview()" onchange="onHeaderChanged()" />
-          </div>
-          <div>
-            <div class="muted-note" style="margin-bottom:3px;">Header Phải (Right)</div>
-            <input type="text" id="txtHeaderRight" placeholder="{DATE} · {PAGE}/{PAGES}" oninput="updateHeaderPreview()" onchange="onHeaderChanged()" />
+          <span>Custom Header &amp; Logo — Excel &amp; Word</span>
+          <div class="row" style="gap:6px;">
+            <span class="scope-pill" id="pillOfficeScope">Excel / Word</span>
+            <span class="lock-badge">&#128274; Đã khóa — Không áp dụng cho DWG/DXF</span>
+            <label class="toggle-row" style="padding:0;font-size:11px;text-transform:none;letter-spacing:0;">
+              <input type="checkbox" id="chkHeaderEnabled" onchange="onHeaderChanged()" />
+              <span>Bật Header</span>
+            </label>
           </div>
         </div>
 
-        <div class="grid-3" style="margin-bottom:6px;">
-          <div>
-            <div class="muted-note" style="margin-bottom:3px;">Font</div>
-            <input type="text" id="txtHeaderFont" value="Arial" onchange="onHeaderChanged()" />
+        <fieldset class="card-body" id="fsOfficeHeader">
+          <div class="row" style="margin-bottom:8px;">
+            <label class="toggle-row" style="flex:1">
+              <input type="checkbox" id="chkHeaderExcel" onchange="onHeaderChanged()" />
+              <span>Excel (.xls/.xlsx/.xlsm)</span>
+            </label>
+            <label class="toggle-row" style="flex:1">
+              <input type="checkbox" id="chkHeaderWord" onchange="onHeaderChanged()" />
+              <span>Word (.doc/.docx/.docm)</span>
+            </label>
+            <label class="toggle-row">
+              <input type="checkbox" id="chkHeaderBold" onchange="onHeaderChanged()" />
+              <span>In đậm</span>
+            </label>
           </div>
-          <div>
-            <div class="muted-note" style="margin-bottom:3px;">Cỡ chữ (pt)</div>
-            <input type="number" id="numHeaderSize" min="6" max="24" value="9" onchange="onHeaderChanged()" />
-          </div>
-          <div>
-            <div class="muted-note" style="margin-bottom:3px;">Màu chữ</div>
-            <input type="color" id="colHeaderColor" value="#555555" onchange="onHeaderChanged()" />
-          </div>
-        </div>
-        <div class="muted-note">Biến hỗ trợ: <code>{FILE}</code> (tên file), <code>{DATE}</code> (ngày), <code>{PAGE}</code> / <code>{PAGES}</code> (số trang).</div>
 
-        <div class="hdr-preview-paper" id="hdrPreviewBox">
-          <div id="hdrPrevL" style="text-align:left;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;"></div>
-          <div id="hdrPrevC" style="text-align:center;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;"></div>
-          <div id="hdrPrevR" style="text-align:right;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;"></div>
-        </div>
+          <div class="row" style="margin-bottom:8px;padding:7px 9px;background:var(--hg-surface-recessed);border:1px solid var(--hg-border);border-radius:8px;">
+            <button type="button" class="btn btn-sm btn-gold" onclick="send('pickHeaderLogo')">Chọn Logo / Ảnh...</button>
+            <span id="txtLogoName" class="muted-note" style="flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">Chưa chọn logo</span>
+            <button type="button" class="btn btn-sm btn-ghost" onclick="send('clearHeaderLogo')">Xóa Logo</button>
+          </div>
+
+          <div class="grid-2" style="margin-bottom:8px;">
+            <div>
+              <div class="muted-note" style="margin-bottom:3px;">Vị trí Logo trong Header</div>
+              <select id="selLogoPosition" onchange="onHeaderChanged()">
+                <option value="left">Bên Trái (Left)</option>
+                <option value="center">Chính Giữa (Center)</option>
+                <option value="right">Bên Phải (Right)</option>
+              </select>
+            </div>
+            <div>
+              <div class="muted-note" style="margin-bottom:3px;">Chiều cao Logo (mm)</div>
+              <input type="number" id="numLogoHeightMm" min="4" max="50" value="14" oninput="updateHeaderPreview()" onchange="onHeaderChanged()" />
+            </div>
+          </div>
+
+          <div class="grid-3" style="margin-bottom:8px;">
+            <div>
+              <div class="muted-note" style="margin-bottom:3px;">Header Trái (Left)</div>
+              <input type="text" id="txtHeaderLeft" placeholder="{FILE}" oninput="updateHeaderPreview()" onchange="onHeaderChanged()" />
+            </div>
+            <div>
+              <div class="muted-note" style="margin-bottom:3px;">Header Giữa (Center)</div>
+              <input type="text" id="txtHeaderCenter" placeholder="Tên dự án / Công ty" oninput="updateHeaderPreview()" onchange="onHeaderChanged()" />
+            </div>
+            <div>
+              <div class="muted-note" style="margin-bottom:3px;">Header Phải (Right)</div>
+              <input type="text" id="txtHeaderRight" placeholder="{DATE} · {PAGE}/{PAGES}" oninput="updateHeaderPreview()" onchange="onHeaderChanged()" />
+            </div>
+          </div>
+
+          <div class="grid-3" style="margin-bottom:6px;">
+            <div>
+              <div class="muted-note" style="margin-bottom:3px;">Font</div>
+              <input type="text" id="txtHeaderFont" value="Arial" onchange="onHeaderChanged()" />
+            </div>
+            <div>
+              <div class="muted-note" style="margin-bottom:3px;">Cỡ chữ (pt)</div>
+              <input type="number" id="numHeaderSize" min="6" max="24" value="9" onchange="onHeaderChanged()" />
+            </div>
+            <div>
+              <div class="muted-note" style="margin-bottom:3px;">Màu chữ</div>
+              <input type="color" id="colHeaderColor" value="#555555" onchange="onHeaderChanged()" />
+            </div>
+          </div>
+          <div class="muted-note">Biến hỗ trợ: <code>{FILE}</code>, <code>{DATE}</code>, <code>{PAGE}</code>, <code>{PAGES}</code> · Logo tự chuẩn hóa sang PNG khi nhúng vào Excel/Word.</div>
+
+          <div class="hdr-preview-paper" id="hdrPreviewBox">
+            <div class="hdr-slot left" id="hdrSlotL"></div>
+            <div class="hdr-slot center" id="hdrSlotC"></div>
+            <div class="hdr-slot right" id="hdrSlotR"></div>
+          </div>
+        </fieldset>
       </div>
 
       <!-- TITLE-BLOCK SHIELD (CAD) -->
-      <div class="card">
+      <div class="card" id="cardCadShield">
         <div class="card-title">
           <span>Title-Block Shield — Bảo Toàn Khung Tên CAD</span>
-          <button class="btn btn-sm btn-ghost" onclick="send('clearShieldRegions')">Reset Shield</button>
-        </div>
-        <label class="toggle-row">
-          <input type="checkbox" id="chkShieldEnabled" onchange="syncSettings()" />
-          <span>Tự động phát hiện &amp; khóa toàn bộ khung tên (Block + Exploded Corner)</span>
-        </label>
-        <label class="toggle-row">
-          <input type="checkbox" id="chkShieldRed" onchange="syncSettings()" />
-          <span>Ngoại lệ 1: Cho phép dịch dòng chữ màu ĐỎ bên trong khung tên</span>
-        </label>
-        <label class="toggle-row">
-          <input type="checkbox" id="chkShieldDiff" onchange="syncSettings()" />
-          <span>Ngoại lệ 2: Cho phép dịch tiêu đề khác nhau giữa các bản vẽ</span>
-        </label>
-        <label class="toggle-row">
-          <input type="checkbox" id="chkShieldLargest" onchange="syncSettings()" />
-          <span>Ngoại lệ 3: Cho phép dịch chữ cỡ lớn nhất trong khung tên</span>
-        </label>
-
-        <div class="row" style="margin-top:8px;">
-          <input type="text" id="txtLockKeyword" placeholder="Khóa theo chữ mẫu (VD: GCL PALATIAL, LE NHAT CUONG)..." style="flex:1" />
-          <button class="btn btn-sm btn-gold" onclick="lockKeywordAction()">Lock Cluster</button>
-        </div>
-
-        <div style="margin-top:9px;">
-          <div style="display:flex;justify-content:space-between;font-size:10.5px;color:var(--muted);margin-bottom:4px;">
-            <span>Minimap bản vẽ — Kéo chuột khoanh vùng để khóa thêm:</span>
-            <span id="shieldSummaryTxt" style="color:var(--hg-gold);">0 shielded</span>
+          <div class="row" style="gap:6px;">
+            <span class="scope-pill" id="pillCadShieldScope">CAD</span>
+            <span class="lock-badge">&#128274; Đã khóa — Chỉ áp dụng cho CAD</span>
+            <button type="button" class="btn btn-sm btn-ghost" onclick="send('clearShieldRegions')">Reset Shield</button>
           </div>
-          <canvas id="shieldCanvas" width="560" height="210" style="width:100%;height:170px;background:#1A191D;border:1px solid var(--hg-border);border-radius:8px;cursor:crosshair;display:block;"></canvas>
         </div>
-        <div id="titleBlockPreviewList" style="max-height:145px;overflow-y:auto;margin-top:7px;"></div>
+        <fieldset class="card-body" id="fsCadShield">
+          <label class="toggle-row">
+            <input type="checkbox" id="chkShieldEnabled" onchange="syncSettings()" />
+            <span>Tự động phát hiện &amp; khóa toàn bộ khung tên (Block + Exploded Corner)</span>
+          </label>
+          <label class="toggle-row">
+            <input type="checkbox" id="chkShieldRed" onchange="syncSettings()" />
+            <span>Ngoại lệ 1: Cho phép dịch dòng chữ màu ĐỎ bên trong khung tên</span>
+          </label>
+          <label class="toggle-row">
+            <input type="checkbox" id="chkShieldDiff" onchange="syncSettings()" />
+            <span>Ngoại lệ 2: Cho phép dịch tiêu đề khác nhau giữa các bản vẽ</span>
+          </label>
+          <label class="toggle-row">
+            <input type="checkbox" id="chkShieldLargest" onchange="syncSettings()" />
+            <span>Ngoại lệ 3: Cho phép dịch chữ cỡ lớn nhất trong khung tên</span>
+          </label>
+
+          <div class="row" style="margin-top:8px;">
+            <input type="text" id="txtLockKeyword" placeholder="Khóa theo chữ mẫu (VD: GCL PALATIAL, LE NHAT CUONG)..." style="flex:1" />
+            <button type="button" class="btn btn-sm btn-gold" onclick="lockKeywordAction()">Lock Cluster</button>
+          </div>
+
+          <div style="margin-top:9px;">
+            <div style="display:flex;justify-content:space-between;font-size:10.5px;color:var(--muted);margin-bottom:4px;">
+              <span>Minimap bản vẽ — Kéo chuột khoanh vùng để khóa thêm:</span>
+              <span id="shieldSummaryTxt" style="color:var(--hg-gold);">0 shielded</span>
+            </div>
+            <canvas id="shieldCanvas" width="560" height="210" style="width:100%;height:170px;background:#1A191D;border:1px solid var(--hg-border);border-radius:8px;cursor:crosshair;display:block;"></canvas>
+          </div>
+          <div id="titleBlockPreviewList" style="max-height:145px;overflow-y:auto;margin-top:7px;"></div>
+        </fieldset>
       </div>
 
       <!-- EXCLUDE LAYERS & GUARDRAILS -->
-      <div class="card">
+      <div class="card" id="cardCadLayers">
         <div class="card-title">
           <span>Exclude Layers (<span id="exLayerCount">0</span>) &amp; Technical Guardrails</span>
           <div class="row">
-            <button class="btn btn-sm" onclick="quickExcludePreset()">Quick Exclude</button>
-            <button class="btn btn-sm btn-ghost" onclick="clearLayerExcludes()">Clear</button>
+            <span class="scope-pill" id="pillCadLayerScope">CAD &amp; Guardrails</span>
+            <button type="button" class="btn btn-sm" onclick="quickExcludePreset()">Quick Exclude</button>
+            <button type="button" class="btn btn-sm btn-ghost" onclick="clearLayerExcludes()">Clear</button>
           </div>
         </div>
-        <input type="text" id="layerSearch" placeholder="Filter CAD layers..." oninput="renderLayers()" style="margin-bottom:7px;" />
-        <div class="layer-grid" id="layersGrid"><div class="muted-note">Scan bản vẽ để liệt kê Layers.</div></div>
+        <fieldset class="card-body" id="fsCadLayersOnly" style="margin-bottom:8px;">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:5px;">
+            <span class="muted-note">Bộ lọc CAD Layers (chỉ áp dụng cho DWG/DXF)</span>
+            <span class="lock-badge" id="lockCadLayerBadge">&#128274; Chỉ dùng cho CAD</span>
+          </div>
+          <input type="text" id="layerSearch" placeholder="Filter CAD layers..." oninput="renderLayers()" style="margin-bottom:7px;" />
+          <div class="layer-grid" id="layersGrid"><div class="muted-note">Scan bản vẽ để liệt kê Layers.</div></div>
+        </fieldset>
 
-        <div style="margin-top:9px;">
+        <div style="margin-top:6px;">
           <label class="toggle-row">
             <input type="checkbox" id="chkRegex" onchange="syncSettings()" />
             <span>Khóa mã kỹ thuật (Ø12@200, C30, HRB400, DN100, ±0.000) thành [[KEEP_xx]]</span>
@@ -513,20 +585,22 @@
           <textarea id="txtDoNotTranslate" rows="2" onchange="syncSettings()"></textarea>
         </div>
 
-        <div class="grid-2" style="margin-top:8px;">
-          <div>
-            <div class="muted-note" style="margin-bottom:3px;">Chế độ xuất CAD</div>
-            <select id="selOutputMode" onchange="syncSettings()">
-              <option value="bilingual_layer">Song ngữ Layer (LES_TRANSLATION)</option>
-              <option value="replace">Thay thế trực tiếp (Replace)</option>
-              <option value="bilingual_inline">Song ngữ cùng dòng (Gốc / Dịch)</option>
-            </select>
+        <fieldset class="card-body" id="fsCadOutputOpts" style="margin-top:8px;">
+          <div class="grid-2">
+            <div>
+              <div class="muted-note" style="margin-bottom:3px;">Chế độ xuất bản vẽ CAD</div>
+              <select id="selOutputMode" onchange="syncSettings()">
+                <option value="bilingual_layer">Song ngữ Layer (LES_TRANSLATION)</option>
+                <option value="replace">Thay thế trực tiếp (Replace)</option>
+                <option value="bilingual_inline">Song ngữ cùng dòng (Gốc / Dịch)</option>
+              </select>
+            </div>
+            <div style="display:flex;flex-direction:column;justify-content:flex-end;">
+              <label class="toggle-row"><input type="checkbox" id="chkUnicode" onchange="syncSettings()" /><span>Fix Font Arial Unicode</span></label>
+              <label class="toggle-row"><input type="checkbox" id="chkScale" onchange="syncSettings()" /><span>Auto-scale Width Factor</span></label>
+            </div>
           </div>
-          <div style="display:flex;flex-direction:column;justify-content:flex-end;">
-            <label class="toggle-row"><input type="checkbox" id="chkUnicode" onchange="syncSettings()" /><span>Fix Font Arial Unicode</span></label>
-            <label class="toggle-row"><input type="checkbox" id="chkScale" onchange="syncSettings()" /><span>Auto-scale Width Factor</span></label>
-          </div>
-        </div>
+        </fieldset>
       </div>
     </div>
 
@@ -585,20 +659,23 @@
       </div>
     </div>
 
-    <!-- TAB 4: CAD PRINT PDF STUDIO -->
+    <!-- TAB 4: UNIVERSAL PRINT PDF STUDIO -->
     <div class="section" id="tab-print">
       <div class="card">
-        <div class="card-title"><span>In Bản Vẽ DWG Sang PDF Chuẩn Khung (AutoCAD Plot Engine)</span></div>
+        <div class="card-title">
+          <span>In PDF Toàn Diện (CAD DWG/DXF · Excel · Word)</span>
+          <span class="scope-pill" id="pillPrintEngines">AutoCAD + Office COM</span>
+        </div>
 
         <div class="grid-2" style="margin-bottom:8px;">
           <div>
             <div class="muted-note" style="margin-bottom:3px;">Khổ giấy (ISO Paper Size)</div>
             <select id="selPaperSize" onchange="syncSettings()">
-              <option value="A0">A0 (1189 × 841 mm)</option>
-              <option value="A1">A1 (841 × 594 mm)</option>
-              <option value="A2">A2 (594 × 420 mm)</option>
-              <option value="A3">A3 (420 × 297 mm)</option>
-              <option value="A4">A4 (297 × 210 mm)</option>
+              <option value="A0">A0 (1189 × 841 mm · CAD/Word)</option>
+              <option value="A1">A1 (841 × 594 mm · CAD/Word)</option>
+              <option value="A2">A2 (594 × 420 mm · CAD/Word)</option>
+              <option value="A3">A3 (420 × 297 mm · All)</option>
+              <option value="A4">A4 (297 × 210 mm · All)</option>
             </select>
           </div>
           <div>
@@ -612,54 +689,74 @@
 
         <div class="grid-2" style="margin-bottom:8px;">
           <div>
-            <div class="muted-note" style="margin-bottom:3px;">Màu nét in (Plot Style CTB)</div>
+            <div class="muted-note" style="margin-bottom:3px;">Màu nét in (Color / Monochrome)</div>
             <select id="selColorMode" onchange="syncSettings()">
-              <option value="Color">Đa sắc — Full Color (acad.ctb)</option>
-              <option value="Monochrome">Đơn sắc — Đen trắng (monochrome.ctb)</option>
-              <option value="Grayscale">Thang xám (grayscale.ctb)</option>
+              <option value="Color">Đa sắc — Full Color</option>
+              <option value="Monochrome">Đơn sắc — Đen trắng</option>
+              <option value="Grayscale">Thang xám — Grayscale</option>
             </select>
           </div>
           <div>
             <div class="muted-note" style="margin-bottom:3px;">Chất lượng xuất PDF</div>
             <select id="selPrintQuality" onchange="syncSettings()">
-              <option value="Draft">Draft (150 DPI)</option>
+              <option value="Draft">Draft (Nhanh / Dung lượng nhỏ)</option>
               <option value="Standard">Standard (300 DPI)</option>
               <option value="High">High (600 DPI — Khuyên dùng)</option>
-              <option value="Presentation">Presentation (1200 DPI)</option>
+              <option value="Presentation">Presentation (Tối đa nét)</option>
             </select>
           </div>
         </div>
 
-        <div style="margin-bottom:8px;">
-          <div class="muted-note" style="margin-bottom:3px;">Vùng in (Khớp khung bản vẽ đang hiển thị)</div>
-          <select id="selPlotArea" onchange="syncSettings()">
-            <option value="Extents">Khớp toàn bộ khung bản vẽ (Zoom Extents)</option>
-            <option value="Layout">Theo khổ khung tên Paper Space (Layout)</option>
-            <option value="Display">Theo vùng hiển thị hiện tại (Display)</option>
-            <option value="Limits">Theo giới hạn bản vẽ (Limits)</option>
-          </select>
+        <!-- CAD-specific Plot Area (locked when queue has no CAD files) -->
+        <div class="card" id="cardPrintCad" style="margin-bottom:8px;padding:9px 10px;background:var(--hg-surface-recessed);">
+          <div class="card-title" style="margin-bottom:6px;">
+            <span>Tùy Chọn Riêng Cho CAD (.DWG / .DXF)</span>
+            <span class="lock-badge">&#128274; Không có file CAD</span>
+          </div>
+          <fieldset class="card-body" id="fsPrintCad">
+            <select id="selPlotArea" onchange="syncSettings()" style="margin-bottom:6px;">
+              <option value="Extents">Khớp toàn bộ khung bản vẽ (Zoom Extents)</option>
+              <option value="Layout">Theo khổ khung tên Paper Space (Layout)</option>
+              <option value="Display">Theo vùng hiển thị hiện tại (Display)</option>
+              <option value="Limits">Theo giới hạn bản vẽ (Limits)</option>
+            </select>
+            <div class="row">
+              <label class="toggle-row" style="flex:1">
+                <input type="checkbox" id="chkFitPaper" onchange="syncSettings()" />
+                <span>Fit vừa khít khổ giấy</span>
+              </label>
+              <label class="toggle-row" style="flex:1">
+                <input type="checkbox" id="chkCenterPlot" onchange="syncSettings()" />
+                <span>Căn giữa khung (Center Plot)</span>
+              </label>
+            </div>
+          </fieldset>
         </div>
 
-        <div class="row" style="margin-bottom:10px;">
-          <label class="toggle-row" style="flex:1">
-            <input type="checkbox" id="chkFitPaper" onchange="syncSettings()" />
-            <span>Fit vừa khít khổ giấy</span>
-          </label>
-          <label class="toggle-row" style="flex:1">
-            <input type="checkbox" id="chkCenterPlot" onchange="syncSettings()" />
-            <span>Căn giữa khung (Center Plot)</span>
-          </label>
+        <!-- Excel-specific Scale Mode (locked when queue has no Excel files) -->
+        <div class="card" id="cardPrintExcel" style="margin-bottom:10px;padding:9px 10px;background:var(--hg-surface-recessed);">
+          <div class="card-title" style="margin-bottom:6px;">
+            <span>Tùy Chọn Riêng Cho Excel (.XLS / .XLSX / .XLSM)</span>
+            <span class="lock-badge">&#128274; Không có file Excel</span>
+          </div>
+          <fieldset class="card-body" id="fsPrintExcel">
+            <select id="selExcelScaleMode" onchange="syncSettings()">
+              <option value="Fit1PageWide">Vừa 1 trang chiều ngang (Fit All Columns on 1 Page Wide)</option>
+              <option value="FitAll">Thu vừa trọn bộ 1 trang (Fit Sheet on 1 Page)</option>
+              <option value="Actual">Giữ nguyên tỷ lệ 100% (Actual Size)</option>
+            </select>
+          </fieldset>
         </div>
 
-        <button class="btn btn-gold hero-btn" onclick="printAllDwgs()">
-          &#128424; In PDF Toàn Bộ Bản Vẽ .DWG Đang Mở
+        <button class="btn btn-gold hero-btn" id="btnPrintAllQueue" onclick="printAllDwgs()">
+          &#128424; In PDF Toàn Bộ Hàng Đợi (0 file)
         </button>
-        <div class="muted-note">Nếu bản vẽ đã được Export sang thư mục đích, công cụ sẽ tự động in bản đã dịch mới nhất.</div>
+        <div class="muted-note">Nếu file đã được Export sang thư mục đích, hệ thống sẽ ưu tiên in bản đã dịch (+ Custom Header/Logo).</div>
       </div>
 
       <div class="card">
-        <div class="card-title"><span>Danh Sách File DWG &amp; PDF Đã Xuất</span></div>
-        <div id="printJobsList"><div class="muted-note">Chưa có file .DWG / .DXF trong hàng đợi.</div></div>
+        <div class="card-title"><span>Danh Sách File Trong Hàng Đợi &amp; PDF Đã Xuất</span></div>
+        <div id="printJobsList"><div class="muted-note">Chưa có file nào trong hàng đợi.</div></div>
         <div id="recentPdfsBox" style="margin-top:8px;"></div>
       </div>
     </div>
@@ -730,6 +827,7 @@
   }
 
   function collectHeaderSettings() {
+    const existingHdr = (state.settings && state.settings.OfficeHeader) || {};
     return {
       Enabled: document.getElementById('chkHeaderEnabled').checked,
       ApplyExcel: document.getElementById('chkHeaderExcel').checked,
@@ -740,7 +838,10 @@
       RightText: document.getElementById('txtHeaderRight').value,
       FontName: document.getElementById('txtHeaderFont').value || 'Arial',
       FontSize: parseInt(document.getElementById('numHeaderSize').value || '9', 10),
-      ColorHex: document.getElementById('colHeaderColor').value || '#555555'
+      ColorHex: document.getElementById('colHeaderColor').value || '#555555',
+      LogoPath: existingHdr.LogoPath || '',
+      LogoPosition: document.getElementById('selLogoPosition').value || 'left',
+      LogoHeightMm: parseInt(document.getElementById('numLogoHeightMm').value || '14', 10)
     };
   }
 
@@ -751,6 +852,7 @@
       ColorMode: document.getElementById('selColorMode').value,
       Quality: document.getElementById('selPrintQuality').value,
       PlotArea: document.getElementById('selPlotArea').value,
+      ExcelScaleMode: document.getElementById('selExcelScaleMode').value,
       FitToPaper: document.getElementById('chkFitPaper').checked,
       CenterPlot: document.getElementById('chkCenterPlot').checked,
       OutputPdfPath: ''
@@ -804,9 +906,58 @@
     box.style.color = h.ColorHex || '#555555';
     box.style.fontWeight = h.Bold ? '700' : '400';
     box.style.opacity = h.Enabled ? '1' : '0.45';
-    document.getElementById('hdrPrevL').textContent = fmt(h.LeftText) || '—';
-    document.getElementById('hdrPrevC').textContent = fmt(h.CenterText) || '—';
-    document.getElementById('hdrPrevR').textContent = fmt(h.RightText) || '—';
+
+    const logoUri = state.logoPreviewDataUri || '';
+    const logoH = Math.max(12, Math.min(42, Math.round((h.LogoHeightMm || 14) * 1.6)));
+    const logoHtml = logoUri ? `<img src="${logoUri}" style="height:${logoH}px;" alt="logo" />` : '';
+    const pos = (h.LogoPosition || 'left').toLowerCase();
+
+    document.getElementById('hdrSlotL').innerHTML = (pos === 'left' ? logoHtml : '') + `<span>${esc(fmt(h.LeftText) || (pos === 'left' && logoHtml ? '' : '—'))}</span>`;
+    document.getElementById('hdrSlotC').innerHTML = (pos === 'center' ? logoHtml : '') + `<span>${esc(fmt(h.CenterText) || (pos === 'center' && logoHtml ? '' : '—'))}</span>`;
+    document.getElementById('hdrSlotR').innerHTML = `<span>${esc(fmt(h.RightText) || (pos === 'right' && logoHtml ? '' : '—'))}</span>` + (pos === 'right' ? logoHtml : '');
+  }
+
+  function applyFeatureLocks(s) {
+    const cadCnt = s.cadCount || 0;
+    const xlCnt = s.excelCount || 0;
+    const wdCnt = s.wordCount || 0;
+    const officeCnt = xlCnt + wdCnt;
+    const total = cadCnt + officeCnt;
+
+    const parts = [];
+    if (cadCnt > 0) parts.push(`${cadCnt} CAD`);
+    if (xlCnt > 0) parts.push(`${xlCnt} Excel`);
+    if (wdCnt > 0) parts.push(`${wdCnt} Word`);
+    document.getElementById('scopeCountsTxt').textContent = parts.length > 0 ? parts.join(' · ') : 'Chưa có file (mở tất cả)';
+
+    const lockOffice = (total > 0 && officeCnt === 0);
+    const lockCad = (total > 0 && cadCnt === 0);
+
+    const setLock = (cardId, fsId, isLocked) => {
+      const card = document.getElementById(cardId);
+      const fs = document.getElementById(fsId);
+      if (card) card.classList.toggle('is-locked', !!isLocked);
+      if (fs) fs.disabled = !!isLocked;
+    };
+
+    setLock('cardOfficeHeader', 'fsOfficeHeader', lockOffice);
+    setLock('cardCadShield', 'fsCadShield', lockCad);
+    setLock('cardCadLayers', 'fsCadLayersOnly', lockCad);
+    const fsCadOut = document.getElementById('fsCadOutputOpts');
+    if (fsCadOut) fsCadOut.disabled = lockCad;
+    const bdgLayer = document.getElementById('lockCadLayerBadge');
+    if (bdgLayer) bdgLayer.style.display = lockCad ? 'inline-flex' : 'none';
+
+    const pillOff = document.getElementById('pillOfficeScope');
+    if (pillOff) pillOff.textContent = officeCnt > 0 ? `Áp dụng: ${officeCnt} Office` : 'Excel / Word';
+    const pillSh = document.getElementById('pillCadShieldScope');
+    if (pillSh) pillSh.textContent = cadCnt > 0 ? `Áp dụng: ${cadCnt} CAD` : 'CAD';
+
+    setLock('cardPrintCad', 'fsPrintCad', total > 0 && cadCnt === 0);
+    setLock('cardPrintExcel', 'fsPrintExcel', total > 0 && xlCnt === 0);
+
+    const btnPrintAll = document.getElementById('btnPrintAllQueue');
+    if (btnPrintAll) btnPrintAll.innerHTML = `&#128424; In PDF Toàn Bộ Hàng Đợi (${total} file)`;
   }
 
   function sendWithSettings(action) {
@@ -913,14 +1064,13 @@
     const printBox = document.getElementById('printJobsList');
     const jobs = state.jobs || [];
     if (jobs.length === 0) {
-      box.innerHTML = '<div class="muted-note">Kéo thả .DWG / .DXF / .XLSX / .DOCX vào đây hoặc bấm "+ Add Files".</div>';
-      printBox.innerHTML = '<div class="muted-note">Chưa có file .DWG / .DXF trong hàng đợi.</div>';
+      box.innerHTML = '<div class="muted-note">Kéo thả file CAD / Excel / Word vào đây hoặc bấm "+ Add Files".</div>';
+      printBox.innerHTML = '<div class="muted-note">Chưa có file nào trong hàng đợi.</div>';
       return;
     }
 
     box.innerHTML = jobs.map(j => {
       const ext = (j.Extension || '').replace('.', '').toUpperCase() || 'FILE';
-      const isCad = (ext === 'DWG' || ext === 'DXF');
       return `
         <div class="job-item st-${escAttr(j.Status)}">
           <span class="ext-badge">${esc(ext)}</span>
@@ -928,26 +1078,20 @@
             <div class="job-name" title="${escAttr(j.FileName)}">${esc(j.FileName)}</div>
             <div class="job-meta">${esc(j.StageMessage || '')}</div>
           </div>
-          ${isCad ? `<button class="btn btn-sm btn-ghost" onclick="printSingleDwg('${escAttr(j.Id)}')" title="In PDF bản vẽ này">PDF</button>` : ''}
+          <button class="btn btn-sm btn-ghost" onclick="printSingleDwg('${escAttr(j.Id)}')" title="In PDF file này">PDF</button>
           <span class="badge b-${escAttr(j.Status)}">${esc(j.Status)}</span>
         </div>`;
     }).join('');
 
-    const cadJobs = jobs.filter(j => {
-      const e = (j.Extension || '').toLowerCase();
-      return e === '.dwg' || e === '.dxf';
-    });
-    printBox.innerHTML = cadJobs.length === 0
-      ? '<div class="muted-note">Chưa có file .DWG / .DXF trong hàng đợi.</div>'
-      : cadJobs.map(j => `
-        <div class="job-item st-${escAttr(j.Status)}">
-          <span class="ext-badge">${esc((j.Extension || '').replace('.', '').toUpperCase())}</span>
-          <div style="min-width:0;flex:1;">
-            <div class="job-name">${esc(j.FileName)}</div>
-            <div class="job-meta">${esc(j.OutputPath ? ('Bản dịch: ' + j.OutputPath) : ('Bản gốc: ' + j.Path))}</div>
-          </div>
-          <button class="btn btn-sm btn-gold" onclick="printSingleDwg('${escAttr(j.Id)}')">In PDF</button>
-        </div>`).join('');
+    printBox.innerHTML = jobs.map(j => `
+      <div class="job-item st-${escAttr(j.Status)}">
+        <span class="ext-badge">${esc((j.Extension || '').replace('.', '').toUpperCase())}</span>
+        <div style="min-width:0;flex:1;">
+          <div class="job-name">${esc(j.FileName)}</div>
+          <div class="job-meta">${esc(j.OutputPath ? ('Bản dịch: ' + j.OutputPath) : ('Bản gốc: ' + j.Path))}</div>
+        </div>
+        <button class="btn btn-sm btn-gold" onclick="printSingleDwg('${escAttr(j.Id)}')">In PDF</button>
+      </div>`).join('');
   }
 
   function renderLayoutAudit() {
@@ -1183,6 +1327,14 @@
     setVal('txtHeaderFont', hdr.FontName || 'Arial');
     setVal('numHeaderSize', hdr.FontSize || 9);
     setVal('colHeaderColor', hdr.ColorHex || '#555555');
+    setVal('selLogoPosition', hdr.LogoPosition || 'left');
+    setVal('numLogoHeightMm', hdr.LogoHeightMm || 14);
+    const logoNameEl = document.getElementById('txtLogoName');
+    if (logoNameEl) {
+      const lp = hdr.LogoPath || '';
+      logoNameEl.textContent = lp ? lp.split(/[\\/]/).pop() : 'Chưa chọn logo';
+      logoNameEl.title = lp;
+    }
     updateHeaderPreview();
 
     const po = cfg.PrintOptions || {};
@@ -1191,9 +1343,11 @@
     setVal('selColorMode', po.ColorMode || 'Color');
     setVal('selPrintQuality', po.Quality || 'High');
     setVal('selPlotArea', po.PlotArea || 'Extents');
+    setVal('selExcelScaleMode', po.ExcelScaleMode || 'Fit1PageWide');
     setChk('chkFitPaper', po.FitToPaper !== false);
     setChk('chkCenterPlot', po.CenterPlot !== false);
 
+    applyFeatureLocks(s);
     renderPresets();
     renderLayers();
     renderJobs();

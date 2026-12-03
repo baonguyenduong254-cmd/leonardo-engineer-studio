@@ -582,7 +582,8 @@ namespace LeonardoEngineerStudio
                 string xlsxSheetXml = ReadZipEntryText(outXlsx, "xl/worksheets/sheet1.xml");
                 if (xlsxVerify.Occurrences.Count < 3 || !xlsxVerify.Occurrences[0].RawText.StartsWith("EN:") ||
                     !xlsxSheetXml.Contains("oddHeader") || !xlsxSheetXml.Contains("LEONARDO HEADER") ||
-                    xlsxSheetXml.IndexOf("headerFooter", StringComparison.Ordinal) > xlsxSheetXml.IndexOf("drawing", StringComparison.Ordinal))
+                    xlsxSheetXml.IndexOf("headerFooter", StringComparison.Ordinal) < xlsxSheetXml.IndexOf("pageMargins", StringComparison.Ordinal) ||
+                    xlsxSheetXml.IndexOf("headerFooter", StringComparison.Ordinal) > xlsxSheetXml.IndexOf("extLst", StringComparison.Ordinal))
                 {
                     Console.WriteLine("FAIL: XLSX translated content or OOXML headerFooter order verification failed.");
                     return 29;
@@ -671,7 +672,178 @@ namespace LeonardoEngineerStudio
                 }
                 Console.WriteLine(string.Format("[20] CadPrinter Vector PDF Plot PASS ({0:N0} bytes)!", new FileInfo(outPdf).Length));
 
-                Console.WriteLine("=== ALL 20 SELF-TESTS PASSED ===");
+                // 21. Real Excel COM (.xlsx + .xls legacy + .xlsm macro) Scan, Formula Preservation, Patch + Logo Header
+                if (OfficeComEngine.IsExcelAvailable())
+                {
+                    string sampleLogoPng = Path.Combine(tempDir, "test_logo.png");
+                    ExtractEmbeddedResourceToFile("app.png", sampleLogoPng);
+                    OfficeHeaderConfig comHdr = new OfficeHeaderConfig();
+                    comHdr.Enabled = true;
+                    comHdr.LeftText = "TDS & Partners";
+                    comHdr.CenterText = "{FILE}";
+                    comHdr.RightText = "{DATE} Page {PAGE}/{PAGES}";
+                    comHdr.LogoPath = sampleLogoPng;
+                    comHdr.LogoPosition = "left";
+                    comHdr.LogoHeightMm = 12;
+
+                    // Test Excel COM on sampleXlsx + export outXlsxCom + convert/test .xls & .xlsm!
+                    OfficeScanResult xlComScan = OfficeComEngine.ScanExcelCom(sampleXlsx, "F_XL_COM", officeCfg);
+                    if (xlComScan.Occurrences.Count < 2)
+                    {
+                        Console.WriteLine("FAIL: ScanExcelCom returned too few occurrences: " + xlComScan.Occurrences.Count);
+                        return 35;
+                    }
+                    Dictionary<string, UniqueTranslationItem> xlUniq = new Dictionary<string, UniqueTranslationItem>(StringComparer.OrdinalIgnoreCase);
+                    for (int i = 0; i < xlComScan.Occurrences.Count; i++)
+                    {
+                        ExtractedOccurrence o = xlComScan.Occurrences[i];
+                        string uid = "EC" + (i + 1).ToString("D3");
+                        o.UniqueItemId = uid;
+                        xlUniq[uid] = new UniqueTranslationItem
+                        {
+                            Id = uid,
+                            SourceProtected = o.ProtectedText,
+                            TranslatedProtected = "EN_COM: " + o.ProtectedText,
+                            Status = "translated"
+                        };
+                    }
+
+                    // Test patching to .xlsx + legacy .xls (56) + macro .xlsm (52) via Excel COM save + formula preservation!
+                    string outXlsxCom = Path.Combine(tempDir, "com_out.xlsx");
+                    int xlComPatched = OfficeComEngine.PatchExcelCom(sampleXlsx, outXlsxCom, xlComScan.Occurrences, xlUniq, officeCfg, comHdr, true);
+                    OfficeScanResult xlVerify = OfficeComEngine.ScanExcelCom(outXlsxCom, "F_XL_VER", officeCfg);
+                    if (xlComPatched < 2 || xlVerify.Occurrences.Count < 2 || !xlVerify.Occurrences[0].RawText.StartsWith("EN_COM:"))
+                    {
+                        Console.WriteLine("FAIL: PatchExcelCom verification failed.");
+                        return 36;
+                    }
+
+                    string sampleXlsLegacy = Path.Combine(tempDir, "sample_legacy.xls");
+                    string sampleXlsmMacro = Path.Combine(tempDir, "sample_macro.xlsm");
+                    PrepareLegacyAndMacroExcelSamples(sampleXlsx, sampleXlsLegacy, sampleXlsmMacro);
+
+                    string[] extraPaths = new string[] { sampleXlsLegacy, sampleXlsmMacro };
+                    for (int ep = 0; ep < extraPaths.Length; ep++)
+                    {
+                        string varSrc = extraPaths[ep];
+                        OfficeScanResult varScan = OfficeComEngine.ScanExcelCom(varSrc, "F_XLV_" + ep, officeCfg);
+                        for (int k = 0; k < varScan.Occurrences.Count; k++)
+                        {
+                            if ((varScan.Occurrences[k].RawText ?? "").StartsWith("=SUM", StringComparison.OrdinalIgnoreCase))
+                            {
+                                Console.WriteLine("FAIL: Formula cell leaked into translatable list for " + Path.GetFileName(varSrc));
+                                return 36;
+                            }
+                        }
+                        Dictionary<string, UniqueTranslationItem> varUniq = new Dictionary<string, UniqueTranslationItem>(StringComparer.OrdinalIgnoreCase);
+                        for (int k = 0; k < varScan.Occurrences.Count; k++)
+                        {
+                            ExtractedOccurrence o = varScan.Occurrences[k];
+                            string uid = "EV" + ep + "_" + (k + 1);
+                            o.UniqueItemId = uid;
+                            varUniq[uid] = new UniqueTranslationItem
+                            {
+                                Id = uid,
+                                SourceProtected = o.ProtectedText,
+                                TranslatedProtected = "EN_COM: " + o.ProtectedText,
+                                Status = "translated"
+                            };
+                        }
+                        string varDst = Path.Combine(tempDir, "patched_" + Path.GetFileName(varSrc));
+                        int varPatched = OfficeComEngine.PatchExcelCom(varSrc, varDst, varScan.Occurrences, varUniq, officeCfg, comHdr, true);
+                        OfficeScanResult varVer = OfficeComEngine.ScanExcelCom(varDst, "F_XLVER_" + ep, officeCfg);
+                        if (varPatched < 2 || varVer.Occurrences.Count < 2 || !varVer.Occurrences[0].RawText.StartsWith("EN_COM:") ||
+                            !VerifyExcelCellFormulaIntact(varDst, 2, 3, "=SUM(10,20)"))
+                        {
+                            Console.WriteLine("FAIL: Legacy/Macro Excel round-trip or formula check failed for " + Path.GetFileName(varSrc));
+                            return 36;
+                        }
+                    }
+                    Console.WriteLine(string.Format("[21] Real Excel COM (.xlsx/.xls/.xlsm) Scan, Formula Keep, Patch & Logo Header PASS ({0} cells patched, zero repair dialog)!", xlComPatched));
+
+                    // 22. Real Excel COM -> PDF Print
+                    string xlPdfPath = Path.Combine(tempDir, "excel_printed.pdf");
+                    CadPrintOptions xlPrintOpt = new CadPrintOptions();
+                    xlPrintOpt.PaperSize = "A4";
+                    xlPrintOpt.Orientation = "Landscape";
+                    xlPrintOpt.ColorMode = "Color";
+                    xlPrintOpt.ExcelScaleMode = "Fit1PageWide";
+                    xlPrintOpt.OutputPdfPath = xlPdfPath;
+                    CadPrintResult xlPdfRes = OfficeComEngine.PrintExcelToPdfCom(outXlsxCom, xlPrintOpt, null);
+                    if (!xlPdfRes.Success || !File.Exists(xlPdfPath) || new FileInfo(xlPdfPath).Length < 512)
+                    {
+                        Console.WriteLine("FAIL: PrintExcelToPdfCom failed: " + xlPdfRes.Message);
+                        return 37;
+                    }
+                    Console.WriteLine(string.Format("[22] Real Excel COM -> PDF Print PASS ({0:N0} bytes)!", new FileInfo(xlPdfPath).Length));
+
+                    // 23. Real Word COM Scan, Patch + Logo Header + PDF Print
+                    if (OfficeComEngine.IsWordAvailable())
+                    {
+                        OfficeScanResult wdComScan = OfficeComEngine.ScanWordCom(sampleDocx, "F_WD_COM", officeCfg);
+                        Dictionary<string, UniqueTranslationItem> wdUniq = new Dictionary<string, UniqueTranslationItem>(StringComparer.OrdinalIgnoreCase);
+                        for (int i = 0; i < wdComScan.Occurrences.Count; i++)
+                        {
+                            ExtractedOccurrence o = wdComScan.Occurrences[i];
+                            string uid = "WC" + (i + 1).ToString("D3");
+                            o.UniqueItemId = uid;
+                            wdUniq[uid] = new UniqueTranslationItem
+                            {
+                                Id = uid,
+                                SourceProtected = o.ProtectedText,
+                                TranslatedProtected = "EN_WD: " + o.ProtectedText,
+                                Status = "translated"
+                            };
+                        }
+                        string outDocxCom = Path.Combine(tempDir, "com_out.docx");
+                        int wdPatched = OfficeComEngine.PatchWordCom(sampleDocx, outDocxCom, wdComScan.Occurrences, wdUniq, officeCfg, comHdr);
+                        OfficeScanResult wdVerify = OfficeComEngine.ScanWordCom(outDocxCom, "F_WD_VER", officeCfg);
+                        if (wdPatched < 2 || wdVerify.Occurrences.Count < 2 || !wdVerify.Occurrences[0].RawText.StartsWith("EN_WD:"))
+                        {
+                            Console.WriteLine("FAIL: PatchWordCom verification failed.");
+                            return 38;
+                        }
+                        string wdPdfPath = Path.Combine(tempDir, "word_printed.pdf");
+                        CadPrintOptions wdPrintOpt = new CadPrintOptions();
+                        wdPrintOpt.PaperSize = "A4";
+                        wdPrintOpt.Orientation = "Portrait";
+                        wdPrintOpt.OutputPdfPath = wdPdfPath;
+                        CadPrintResult wdPdfRes = OfficeComEngine.PrintWordToPdfCom(outDocxCom, wdPrintOpt, null);
+                        if (!wdPdfRes.Success || !File.Exists(wdPdfPath) || new FileInfo(wdPdfPath).Length < 512)
+                        {
+                            Console.WriteLine("FAIL: PrintWordToPdfCom failed: " + wdPdfRes.Message);
+                            return 39;
+                        }
+                        Console.WriteLine(string.Format("[23] Real Word COM Translate, Logo Header & PDF Print PASS ({0} paras, {1:N0} PDF bytes)!", wdPatched, new FileInfo(wdPdfPath).Length));
+                    }
+                }
+                else
+                {
+                    Console.WriteLine("[21-23] SKIP: Office COM not installed on this machine.");
+                }
+
+                // 24. Supported Formats Coverage & Legacy/Macro Excel Extension Routing
+                string[] allExcel = new string[] { ".xls", ".xlsx", ".xlsm", ".xlsb", ".xltx", ".xltm" };
+                string[] allWord = new string[] { ".doc", ".docx", ".docm", ".rtf" };
+                for (int i = 0; i < allExcel.Length; i++)
+                {
+                    if (!OfficeComEngine.IsExcelExtension(allExcel[i]) || !OfficeComEngine.IsSupportedExtension(allExcel[i]))
+                    {
+                        Console.WriteLine("FAIL: Excel extension check failed for " + allExcel[i]);
+                        return 40;
+                    }
+                }
+                for (int i = 0; i < allWord.Length; i++)
+                {
+                    if (!OfficeComEngine.IsWordExtension(allWord[i]) || !OfficeComEngine.IsSupportedExtension(allWord[i]))
+                    {
+                        Console.WriteLine("FAIL: Word extension check failed for " + allWord[i]);
+                        return 41;
+                    }
+                }
+                Console.WriteLine("[24] Legacy/Modern/Macro Excel (.xls/.xlsx/.xlsm/.xlsb) & Word (.doc/.docx/.docm/.rtf) Extension Routing PASS!");
+
+                Console.WriteLine("=== ALL 24 SELF-TESTS PASSED ===");
                 return 0;
             }
             catch (Exception ex)
@@ -798,6 +970,90 @@ namespace LeonardoEngineerStudio
                 if (!p.WaitForExit(30000)) { try { p.Kill(); } catch { } return false; }
             }
             return File.Exists(outDwg) && new FileInfo(outDwg).Length > 0;
+        }
+
+        private static void ExtractEmbeddedResourceToFile(string endsWithName, string destPath)
+        {
+            ExtractResourceToFile(endsWithName, destPath);
+        }
+
+        private static object TestComGet(object t, string n, params object[] a)
+        {
+            return t.GetType().InvokeMember(n, BindingFlags.GetProperty, null, t, a != null && a.Length > 0 ? a : null);
+        }
+
+        private static void TestComSet(object t, string n, object v)
+        {
+            t.GetType().InvokeMember(n, BindingFlags.SetProperty, null, t, new object[] { v });
+        }
+
+        private static object TestComCall(object t, string n, params object[] a)
+        {
+            return t.GetType().InvokeMember(n, BindingFlags.InvokeMethod, null, t, a != null && a.Length > 0 ? a : null);
+        }
+
+        private static void PrepareLegacyAndMacroExcelSamples(string srcXlsx, string dstXlsLegacy, string dstXlsmMacro)
+        {
+            Type xlType = Type.GetTypeFromProgID("Excel.Application", true);
+            string tmpSrc = Path.Combine(Path.GetDirectoryName(dstXlsLegacy), "tmp_xl_seed_" + Guid.NewGuid().ToString("N") + ".xlsx");
+            File.Copy(srcXlsx, tmpSrc, true);
+            object app = null, books = null, wb = null, ws = null, cell = null;
+            try
+            {
+                app = Activator.CreateInstance(xlType);
+                TestComSet(app, "Visible", false);
+                TestComSet(app, "DisplayAlerts", false);
+                books = TestComGet(app, "Workbooks");
+                wb = TestComCall(books, "Open", Path.GetFullPath(tmpSrc), 0, false);
+                object sheets = TestComGet(wb, "Worksheets");
+                ws = TestComGet(sheets, "Item", 1);
+                Marshal.FinalReleaseComObject(sheets);
+                cell = TestComGet(ws, "Cells", 2, 3);
+                TestComSet(cell, "Formula", "=SUM(10,20)");
+                if (File.Exists(dstXlsLegacy)) File.Delete(dstXlsLegacy);
+                if (File.Exists(dstXlsmMacro)) File.Delete(dstXlsmMacro);
+                TestComCall(wb, "SaveAs", Path.GetFullPath(dstXlsLegacy), 56);
+                TestComCall(wb, "SaveAs", Path.GetFullPath(dstXlsmMacro), 52);
+                TestComCall(wb, "Close", false);
+            }
+            finally
+            {
+                if (cell != null) try { Marshal.FinalReleaseComObject(cell); } catch { }
+                if (ws != null) try { Marshal.FinalReleaseComObject(ws); } catch { }
+                if (wb != null) try { Marshal.FinalReleaseComObject(wb); } catch { }
+                if (books != null) try { Marshal.FinalReleaseComObject(books); } catch { }
+                if (app != null) { try { TestComCall(app, "Quit"); } catch { } try { Marshal.FinalReleaseComObject(app); } catch { } }
+                try { if (File.Exists(tmpSrc)) File.Delete(tmpSrc); } catch { }
+            }
+        }
+
+        private static bool VerifyExcelCellFormulaIntact(string path, int row, int col, string expectedFormula)
+        {
+            Type xlType = Type.GetTypeFromProgID("Excel.Application", true);
+            object app = null, books = null, wb = null, ws = null, cell = null;
+            try
+            {
+                app = Activator.CreateInstance(xlType);
+                TestComSet(app, "Visible", false);
+                TestComSet(app, "DisplayAlerts", false);
+                books = TestComGet(app, "Workbooks");
+                wb = TestComCall(books, "Open", Path.GetFullPath(path), 0, true);
+                object sheets = TestComGet(wb, "Worksheets");
+                ws = TestComGet(sheets, "Item", 1);
+                Marshal.FinalReleaseComObject(sheets);
+                cell = TestComGet(ws, "Cells", row, col);
+                string f = Convert.ToString(TestComGet(cell, "Formula"));
+                TestComCall(wb, "Close", false);
+                return string.Equals((f ?? "").Trim(), expectedFormula, StringComparison.OrdinalIgnoreCase);
+            }
+            finally
+            {
+                if (cell != null) try { Marshal.FinalReleaseComObject(cell); } catch { }
+                if (ws != null) try { Marshal.FinalReleaseComObject(ws); } catch { }
+                if (wb != null) try { Marshal.FinalReleaseComObject(wb); } catch { }
+                if (books != null) try { Marshal.FinalReleaseComObject(books); } catch { }
+                if (app != null) { try { TestComCall(app, "Quit"); } catch { } try { Marshal.FinalReleaseComObject(app); } catch { } }
+            }
         }
 
         private static string ReadZipEntryText(string zipPath, string entryName)

@@ -20,6 +20,9 @@ namespace LeonardoEngineerStudio
         public bool Bold { get; set; }
         public bool ApplyExcel { get; set; }
         public bool ApplyWord { get; set; }
+        public string LogoPath { get; set; }
+        public string LogoPosition { get; set; }
+        public int LogoHeightMm { get; set; }
 
         public OfficeHeaderConfig()
         {
@@ -33,6 +36,9 @@ namespace LeonardoEngineerStudio
             Bold = false;
             ApplyExcel = true;
             ApplyWord = true;
+            LogoPath = "";
+            LogoPosition = "left";
+            LogoHeightMm = 14;
         }
     }
 
@@ -57,7 +63,7 @@ namespace LeonardoEngineerStudio
         {
             "rowBreaks", "colBreaks", "customProperties", "cellWatches",
             "ignoredErrors", "smartTags", "drawing", "legacyDrawing",
-            "drawingHF", "picture", "oleObjects", "controls",
+            "legacyDrawingHF", "drawingHF", "picture", "oleObjects", "controls",
             "webPublishItems", "tableParts", "extLst"
         };
 
@@ -142,128 +148,180 @@ namespace LeonardoEngineerStudio
             if (!File.Exists(srcPath)) throw new FileNotFoundException("Source XLSX not found.", srcPath);
             string dstDir = Path.GetDirectoryName(dstPath);
             if (!string.IsNullOrEmpty(dstDir) && !Directory.Exists(dstDir)) Directory.CreateDirectory(dstDir);
-            File.Copy(srcPath, dstPath, true);
 
+            // Rewrite into a fresh ZIP archive (never mutate in-place with ZipArchiveMode.Update, which can leave malformed central directory / missing content in Excel!)
+            string stagedZip = Path.Combine(Path.GetTempPath(), "les_xlsx_" + Guid.NewGuid().ToString("N") + ".xlsx");
             Dictionary<string, string> handleToPatched = BuildHandlePatchMap(fileOccurrences, uniqueById, settings);
             int patchedCount = 0;
 
-            using (ZipArchive zip = ZipFile.Open(dstPath, ZipArchiveMode.Update))
+            try
             {
-                // 1. Patch xl/sharedStrings.xml
-                ZipArchiveEntry ssEntry = FindEntry(zip, "xl/sharedStrings.xml");
+                Dictionary<string, byte[]> overrides = new Dictionary<string, byte[]>(StringComparer.OrdinalIgnoreCase);
                 Dictionary<int, int> maxLenBySharedIndex = new Dictionary<int, int>();
-                if (ssEntry != null)
+
+                using (ZipArchive srcZip = ZipFile.OpenRead(srcPath))
                 {
-                    XDocument ssDoc = ReadXmlEntry(ssEntry);
-                    bool ssChanged = false;
-                    if (ssDoc.Root != null)
+                    ZipArchiveEntry ssEntry = FindEntry(srcZip, "xl/sharedStrings.xml");
+                    if (ssEntry != null)
                     {
-                        int idx = 0;
-                        foreach (XElement si in ssDoc.Root.Elements(MainNs + "si"))
+                        XDocument ssDoc = ReadXmlEntry(ssEntry);
+                        bool ssChanged = false;
+                        if (ssDoc.Root != null)
                         {
-                            string key = "SS:" + idx.ToString(CultureInfo.InvariantCulture);
-                            string val;
-                            if (handleToPatched.TryGetValue(key, out val))
+                            int idx = 0;
+                            foreach (XElement si in ssDoc.Root.Elements(MainNs + "si"))
                             {
-                                ReplaceContainerText(si, val);
-                                patchedCount++;
-                                ssChanged = true;
-                            }
-                            maxLenBySharedIndex[idx] = ExtractSiText(si).Length;
-                            idx++;
-                        }
-                    }
-                    if (ssChanged)
-                    {
-                        WriteXmlEntryNoBom(zip, ssEntry.FullName, ssDoc);
-                    }
-                }
-
-                // 2. Patch sheets (inline strings + optional auto-fit column widths + custom header)
-                List<ZipArchiveEntry> sheets = GetSheetEntries(zip);
-                bool applyHeader = headerCfg != null && headerCfg.Enabled && headerCfg.ApplyExcel;
-                string fileBase = Path.GetFileNameWithoutExtension(srcPath);
-
-                for (int s = 0; s < sheets.Count; s++)
-                {
-                    ZipArchiveEntry entry = sheets[s];
-                    string entryName = entry.FullName;
-                    XDocument sheetDoc = ReadXmlEntry(entry);
-                    if (sheetDoc.Root == null) continue;
-
-                    bool sheetChanged = false;
-                    Dictionary<int, int> colMaxChars = new Dictionary<int, int>();
-
-                    foreach (XElement cell in sheetDoc.Root.Descendants(MainNs + "c"))
-                    {
-                        XAttribute refAttr = cell.Attribute("r");
-                        string cellRef = refAttr != null ? refAttr.Value : "";
-                        int colIndex = ParseColumnIndex(cellRef);
-                        XAttribute typeAttr = cell.Attribute("t");
-                        string tVal = typeAttr != null ? typeAttr.Value : "";
-
-                        if (string.Equals(tVal, "inlineStr", StringComparison.OrdinalIgnoreCase))
-                        {
-                            XElement isEl = cell.Element(MainNs + "is");
-                            if (isEl != null)
-                            {
-                                string key = "IS:" + entryName + ":" + cellRef;
+                                string key = "SS:" + idx.ToString(CultureInfo.InvariantCulture);
                                 string val;
                                 if (handleToPatched.TryGetValue(key, out val))
                                 {
-                                    ReplaceContainerText(isEl, val);
+                                    ReplaceContainerText(si, val);
                                     patchedCount++;
-                                    sheetChanged = true;
+                                    ssChanged = true;
                                 }
-                                if (colIndex > 0)
+                                maxLenBySharedIndex[idx] = ExtractSiText(si).Length;
+                                idx++;
+                            }
+                        }
+                        if (ssChanged)
+                        {
+                            overrides[NormalizeEntryName(ssEntry.FullName)] = SerializeXmlNoBom(ssDoc);
+                        }
+                    }
+
+                    List<ZipArchiveEntry> sheets = GetSheetEntries(srcZip);
+                    bool applyHeader = headerCfg != null && headerCfg.Enabled && headerCfg.ApplyExcel;
+                    string fileBase = Path.GetFileNameWithoutExtension(srcPath);
+
+                    for (int s = 0; s < sheets.Count; s++)
+                    {
+                        ZipArchiveEntry entry = sheets[s];
+                        string entryName = entry.FullName;
+                        XDocument sheetDoc = ReadXmlEntry(entry);
+                        if (sheetDoc.Root == null) continue;
+
+                        bool sheetChanged = false;
+                        Dictionary<int, int> colMaxChars = new Dictionary<int, int>();
+
+                        foreach (XElement cell in sheetDoc.Root.Descendants(MainNs + "c"))
+                        {
+                            XAttribute refAttr = cell.Attribute("r");
+                            string cellRef = refAttr != null ? refAttr.Value : "";
+                            int colIndex = ParseColumnIndex(cellRef);
+                            XAttribute typeAttr = cell.Attribute("t");
+                            string tVal = typeAttr != null ? typeAttr.Value : "";
+
+                            if (string.Equals(tVal, "inlineStr", StringComparison.OrdinalIgnoreCase))
+                            {
+                                XElement isEl = cell.Element(MainNs + "is");
+                                if (isEl != null)
                                 {
-                                    int len = ExtractSiText(isEl).Length;
-                                    int prev;
-                                    if (!colMaxChars.TryGetValue(colIndex, out prev) || len > prev)
+                                    string key = "IS:" + entryName + ":" + cellRef;
+                                    string val;
+                                    if (handleToPatched.TryGetValue(key, out val))
                                     {
-                                        colMaxChars[colIndex] = len;
+                                        ReplaceContainerText(isEl, val);
+                                        patchedCount++;
+                                        sheetChanged = true;
+                                    }
+                                    if (colIndex > 0)
+                                    {
+                                        int len = ExtractSiText(isEl).Length;
+                                        int prev;
+                                        if (!colMaxChars.TryGetValue(colIndex, out prev) || len > prev)
+                                        {
+                                            colMaxChars[colIndex] = len;
+                                        }
+                                    }
+                                }
+                            }
+                            else if (string.Equals(tVal, "s", StringComparison.OrdinalIgnoreCase) && colIndex > 0)
+                            {
+                                XElement vEl = cell.Element(MainNs + "v");
+                                int sIdx;
+                                int slen;
+                                if (vEl != null && int.TryParse(vEl.Value, out sIdx) && maxLenBySharedIndex.TryGetValue(sIdx, out slen))
+                                {
+                                    int prev;
+                                    if (!colMaxChars.TryGetValue(colIndex, out prev) || slen > prev)
+                                    {
+                                        colMaxChars[colIndex] = slen;
                                     }
                                 }
                             }
                         }
-                        else if (string.Equals(tVal, "s", StringComparison.OrdinalIgnoreCase) && colIndex > 0)
+
+                        if (autoFitLayout && colMaxChars.Count > 0)
                         {
-                            XElement vEl = cell.Element(MainNs + "v");
-                            int sIdx;
-                            int slen;
-                            if (vEl != null && int.TryParse(vEl.Value, out sIdx) && maxLenBySharedIndex.TryGetValue(sIdx, out slen))
+                            if (WidenExistingColumns(sheetDoc.Root, colMaxChars))
                             {
-                                int prev;
-                                if (!colMaxChars.TryGetValue(colIndex, out prev) || slen > prev)
+                                sheetChanged = true;
+                            }
+                        }
+
+                        if (applyHeader)
+                        {
+                            InjectExcelHeader(sheetDoc.Root, headerCfg, fileBase);
+                            sheetChanged = true;
+                        }
+
+                        if (sheetChanged)
+                        {
+                            overrides[NormalizeEntryName(entryName)] = SerializeXmlNoBom(sheetDoc);
+                        }
+                    }
+
+                    using (ZipArchive outZip = ZipFile.Open(stagedZip, ZipArchiveMode.Create))
+                    {
+                        for (int i = 0; i < srcZip.Entries.Count; i++)
+                        {
+                            ZipArchiveEntry srcEntry = srcZip.Entries[i];
+                            string norm = NormalizeEntryName(srcEntry.FullName);
+                            ZipArchiveEntry dstEntry = outZip.CreateEntry(srcEntry.FullName, CompressionLevel.Optimal);
+                            byte[] replaced;
+                            if (overrides.TryGetValue(norm, out replaced))
+                            {
+                                using (Stream ds = dstEntry.Open())
                                 {
-                                    colMaxChars[colIndex] = slen;
+                                    ds.Write(replaced, 0, replaced.Length);
+                                }
+                            }
+                            else
+                            {
+                                using (Stream ss = srcEntry.Open())
+                                using (Stream ds = dstEntry.Open())
+                                {
+                                    ss.CopyTo(ds);
                                 }
                             }
                         }
                     }
-
-                    if (autoFitLayout && colMaxChars.Count > 0)
-                    {
-                        if (WidenExistingColumns(sheetDoc.Root, colMaxChars))
-                        {
-                            sheetChanged = true;
-                        }
-                    }
-
-                    if (applyHeader)
-                    {
-                        InjectExcelHeader(sheetDoc.Root, headerCfg, fileBase);
-                        sheetChanged = true;
-                    }
-
-                    if (sheetChanged)
-                    {
-                        WriteXmlEntryNoBom(zip, entryName, sheetDoc);
-                    }
                 }
-            }
 
-            return patchedCount;
+                File.Copy(stagedZip, dstPath, true);
+                return patchedCount;
+            }
+            finally
+            {
+                try { if (File.Exists(stagedZip)) File.Delete(stagedZip); } catch { }
+            }
+        }
+
+        private static string NormalizeEntryName(string name)
+        {
+            return (name ?? "").Replace('\\', '/');
+        }
+
+        private static byte[] SerializeXmlNoBom(XDocument doc)
+        {
+            using (MemoryStream ms = new MemoryStream())
+            {
+                using (StreamWriter sw = new StreamWriter(ms, new UTF8Encoding(false), 4096, true))
+                {
+                    doc.Save(sw, SaveOptions.DisableFormatting);
+                }
+                return ms.ToArray();
+            }
         }
 
         private static bool WidenExistingColumns(XElement worksheet, Dictionary<int, int> colMaxChars)
@@ -354,6 +412,7 @@ namespace LeonardoEngineerStudio
         {
             if (string.IsNullOrEmpty(raw)) return "";
             return raw
+                .Replace("&", "&&")
                 .Replace("{FILE}", fileBase ?? "")
                 .Replace("{DATE}", DateTime.Now.ToString("yyyy-MM-dd"))
                 .Replace("{PAGE}", "&P")
@@ -590,7 +649,8 @@ namespace LeonardoEngineerStudio
                     "<row r=\"2\"><c r=\"A2\" t=\"s\"><v>1</v></c></row>" +
                     "<row r=\"3\"><c r=\"B3\" t=\"inlineStr\"><is><t>Ghi chú nghiệm thu phần ngầm</t></is></c></row>" +
                     "</sheetData>" +
-                    "<drawing r:id=\"rId9\" xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\"/>" +
+                    "<pageMargins left=\"0.7\" right=\"0.7\" top=\"0.75\" bottom=\"0.75\" header=\"0.3\" footer=\"0.3\"/>" +
+                    "<extLst><ext uri=\"{00000000-0000-0000-0000-000000000001}\"/></extLst>" +
                     "</worksheet>");
             }
         }

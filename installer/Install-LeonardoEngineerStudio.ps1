@@ -33,7 +33,7 @@ $icoDst = Join-Path $installRoot "app.ico"
 $pngDst = Join-Path $installRoot "app.png"
 
 Write-Host "======================================================" -ForegroundColor Yellow
-Write-Host "  Leonardo Engineer Studio v2.0.0 - Desktop Installer  " -ForegroundColor Yellow
+Write-Host "  Leonardo Engineer Studio v2.1.0 - Desktop Installer  " -ForegroundColor Yellow
 Write-Host "======================================================" -ForegroundColor Yellow
 Write-Host "Cai dat vao: $installRoot"
 

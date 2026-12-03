@@ -14,6 +14,7 @@ namespace LeonardoEngineerStudio
         public string Quality { get; set; }
         public string ColorMode { get; set; }
         public string PlotArea { get; set; }
+        public string ExcelScaleMode { get; set; }
         public bool FitToPaper { get; set; }
         public bool CenterPlot { get; set; }
         public string OutputPdfPath { get; set; }
@@ -25,6 +26,7 @@ namespace LeonardoEngineerStudio
             Quality = "High";
             ColorMode = "Color";
             PlotArea = "Extents";
+            ExcelScaleMode = "Fit1PageWide";
             FitToPaper = true;
             CenterPlot = true;
             OutputPdfPath = "";
