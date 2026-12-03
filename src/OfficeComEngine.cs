@@ -59,17 +59,17 @@ namespace LeonardoEngineerStudio
         }
 
         // Pure IDispatch reflection helpers — immune to Office TypeLib / PIA version mismatch (0x8002802B)
-        private static object ComGet(object target, string name, params object[] args)
+        internal static object ComGet(object target, string name, params object[] args)
         {
             return target.GetType().InvokeMember(name, BindingFlags.GetProperty, null, target, args != null && args.Length > 0 ? args : null);
         }
 
-        private static void ComSet(object target, string name, object val)
+        internal static void ComSet(object target, string name, object val)
         {
             target.GetType().InvokeMember(name, BindingFlags.SetProperty, null, target, new object[] { val });
         }
 
-        private static object ComCall(object target, string name, params object[] args)
+        internal static object ComCall(object target, string name, params object[] args)
         {
             return target.GetType().InvokeMember(name, BindingFlags.InvokeMethod, null, target, args != null && args.Length > 0 ? args : null);
         }
@@ -487,7 +487,14 @@ namespace LeonardoEngineerStudio
 
                         if (headerCfg != null && headerCfg.Enabled && headerCfg.ApplyExcel)
                         {
-                            ApplyExcelComHeader(ws, headerCfg, fileBase, logoPng);
+                            if (string.Equals(headerCfg.HeaderAnchorMode, "PageMargin", StringComparison.OrdinalIgnoreCase))
+                            {
+                                ApplyExcelComHeader(ws, headerCfg, fileBase, logoPng);
+                            }
+                            else
+                            {
+                                ExcelPrintStudioEngine.ApplyTableAnchoredHeaderAutoOnSheet(ws, headerCfg, fileBase, logoPng);
+                            }
                         }
                     }
                     finally
@@ -514,12 +521,15 @@ namespace LeonardoEngineerStudio
             }
         }
 
-        private static void ApplyExcelComHeader(object ws, OfficeHeaderConfig cfg, string fileBase, string logoPng)
+        internal static void ApplyExcelComHeader(object ws, OfficeHeaderConfig cfg, string fileBase, string logoPng)
         {
             object ps = null;
             try
             {
                 ps = ComGet(ws, "PageSetup");
+                try { ComSet(ps, "ScaleWithDocHeaderFooter", false); } catch { }
+                try { ComSet(ps, "AlignMarginsHeaderFooter", true); } catch { }
+                try { ComSet(ps, "HeaderMargin", 14.0); } catch { }
                 string fontName = string.IsNullOrWhiteSpace(cfg.FontName) ? "Arial" : cfg.FontName.Replace("\"", "").Trim();
                 int fontSize = cfg.FontSize > 4 && cfg.FontSize < 72 ? cfg.FontSize : 9;
                 string styleTag = "&\"" + fontName + "," + (cfg.Bold ? "Bold" : "Regular") + "\"&" + fontSize.ToString(CultureInfo.InvariantCulture);
@@ -530,11 +540,13 @@ namespace LeonardoEngineerStudio
                 string center = FormatExcelHeaderSlot(cfg.CenterText, fileBase, styleTag);
                 string right = FormatExcelHeaderSlot(cfg.RightText, fileBase, styleTag);
 
+                double minTop = 14.0 + (fontSize * 1.8) + 18.0;
                 string pos = (cfg.LogoPosition ?? "left").Trim().ToLowerInvariant();
                 if (!string.IsNullOrEmpty(logoPng) && File.Exists(logoPng))
                 {
                     int mm = cfg.LogoHeightMm >= 4 && cfg.LogoHeightMm <= 50 ? cfg.LogoHeightMm : 14;
                     float heightPt = mm * 2.83465f;
+                    minTop = Math.Max(minTop, 14.0 + heightPt + 24.0);
                     object pic = null;
                     try
                     {
@@ -556,18 +568,18 @@ namespace LeonardoEngineerStudio
                         ComSet(pic, "Filename", logoPng);
                         try { ComSet(pic, "LockAspectRatio", -1); } catch { }
                         try { ComSet(pic, "Height", heightPt); } catch { }
-                        try
-                        {
-                            double minTop = heightPt + 24.0;
-                            if (Convert.ToDouble(ComGet(ps, "TopMargin")) < minTop) ComSet(ps, "TopMargin", minTop);
-                        }
-                        catch { }
                     }
                     finally
                     {
                         ReleaseCom(pic);
                     }
                 }
+
+                try
+                {
+                    if (Convert.ToDouble(ComGet(ps, "TopMargin")) < minTop) ComSet(ps, "TopMargin", minTop);
+                }
+                catch { }
 
                 ComSet(ps, "LeftHeader", Truncate255(left));
                 ComSet(ps, "CenterHeader", Truncate255(center));
@@ -599,104 +611,7 @@ namespace LeonardoEngineerStudio
 
         public static CadPrintResult PrintExcelToPdfCom(string excelPath, CadPrintOptions opt, Action<string> log)
         {
-            CadPrintResult result = new CadPrintResult { PdfPath = "", ConsoleOutput = "" };
-            RunInSta(delegate
-            {
-                try { result = PrintExcelToPdfComCore(excelPath, opt, log); }
-                catch (Exception ex) { result.Success = false; result.Message = "Excel PDF failed: " + ex.Message; }
-            });
-            return result;
-        }
-
-        private static CadPrintResult PrintExcelToPdfComCore(string excelPath, CadPrintOptions opt, Action<string> log)
-        {
-            CadPrintResult res = new CadPrintResult { PdfPath = "", ConsoleOutput = "" };
-            if (!File.Exists(excelPath)) { res.Message = "Excel file not found."; return res; }
-
-            opt = opt ?? new CadPrintOptions();
-            string outPdf = string.IsNullOrWhiteSpace(opt.OutputPdfPath) ? Path.ChangeExtension(excelPath, ".pdf") : Path.GetFullPath(opt.OutputPdfPath);
-            Directory.CreateDirectory(Path.GetDirectoryName(outPdf));
-            if (File.Exists(outPdf)) File.Delete(outPdf);
-
-            string stagedPdf = Path.Combine(Path.GetTempPath(), "les_xlpdf_" + Guid.NewGuid().ToString("N") + ".pdf");
-            Type xlType = Type.GetTypeFromProgID("Excel.Application", true);
-            object app = null;
-            object books = null;
-            object wb = null;
-            uint ownedPid = 0;
-
-            try
-            {
-                app = Activator.CreateInstance(xlType);
-                ownedPid = TryGetHwndPid(app);
-                ComSet(app, "Visible", false);
-                ComSet(app, "DisplayAlerts", false);
-                try { ComSet(app, "AutomationSecurity", 3); } catch { }
-
-                books = ComGet(app, "Workbooks");
-                wb = ComCall(books, "Open", Path.GetFullPath(excelPath), 0, true);
-
-                bool isLandscape = !string.Equals(opt.Orientation, "Portrait", StringComparison.OrdinalIgnoreCase);
-                bool isBw = string.Equals(opt.ColorMode, "Monochrome", StringComparison.OrdinalIgnoreCase) ||
-                            string.Equals(opt.ColorMode, "Grayscale", StringComparison.OrdinalIgnoreCase);
-                int xlPaper = string.Equals(opt.PaperSize, "A3", StringComparison.OrdinalIgnoreCase) ? 8 : 9;
-                int xlQuality = string.Equals(opt.Quality, "Draft", StringComparison.OrdinalIgnoreCase) ? 1 : 0;
-                string scaleMode = (opt.ExcelScaleMode ?? "Fit1PageWide").Trim();
-
-                try { ComSet(app, "PrintCommunication", false); } catch { }
-                object sheets = ComGet(wb, "Worksheets");
-                int cnt = Convert.ToInt32(ComGet(sheets, "Count"));
-                for (int s = 1; s <= cnt; s++)
-                {
-                    object ws = ComGet(sheets, "Item", s);
-                    object ps = null;
-                    try
-                    {
-                        ps = ComGet(ws, "PageSetup");
-                        try { ComSet(ps, "Orientation", isLandscape ? 2 : 1); } catch { }
-                        try { ComSet(ps, "BlackAndWhite", isBw); } catch { }
-                        try { ComSet(ps, "PaperSize", xlPaper); } catch { }
-                        if (string.Equals(scaleMode, "Actual", StringComparison.OrdinalIgnoreCase))
-                        {
-                            try { ComSet(ps, "Zoom", 100); } catch { }
-                        }
-                        else if (string.Equals(scaleMode, "FitAll", StringComparison.OrdinalIgnoreCase))
-                        {
-                            try { ComSet(ps, "Zoom", false); ComSet(ps, "FitToPagesWide", 1); ComSet(ps, "FitToPagesTall", 1); } catch { }
-                        }
-                        else
-                        {
-                            try { ComSet(ps, "Zoom", false); ComSet(ps, "FitToPagesWide", 1); ComSet(ps, "FitToPagesTall", false); } catch { }
-                        }
-                    }
-                    finally
-                    {
-                        ReleaseCom(ps);
-                        ReleaseCom(ws);
-                    }
-                }
-                ReleaseCom(sheets);
-                try { ComSet(app, "PrintCommunication", true); } catch { }
-
-                ComCall(wb, "ExportAsFixedFormat", 0, stagedPdf, xlQuality, true, false);
-                if (IsValidPdf(stagedPdf))
-                {
-                    File.Copy(stagedPdf, outPdf, true);
-                    res.Success = true;
-                    res.PdfPath = outPdf;
-                    res.Message = "Excel PDF created successfully.";
-                }
-                else
-                {
-                    res.Message = "Excel did not produce a valid PDF.";
-                }
-            }
-            finally
-            {
-                CloseExcelQuietly(app, books, wb, ownedPid);
-                try { if (File.Exists(stagedPdf)) File.Delete(stagedPdf); } catch { }
-            }
-            return res;
+            return ExcelPrintStudioEngine.PrintExcelWithPlanCom(excelPath, null, opt, null, false, log);
         }
 
         // =========================================================================
@@ -1278,7 +1193,7 @@ namespace LeonardoEngineerStudio
             return s.TrimEnd('\r', '\n', '\a', '\f', '\v');
         }
 
-        private static int ParseHexColorToOleRgb(string hex)
+        internal static int ParseHexColorToOleRgb(string hex)
         {
             try
             {
@@ -1295,7 +1210,7 @@ namespace LeonardoEngineerStudio
             }
         }
 
-        private static void RunInSta(ThreadStart action)
+        internal static void RunInSta(ThreadStart action)
         {
             if (Thread.CurrentThread.GetApartmentState() == ApartmentState.STA)
             {
@@ -1309,7 +1224,7 @@ namespace LeonardoEngineerStudio
             t.Join();
         }
 
-        private static uint TryGetHwndPid(object app)
+        internal static uint TryGetHwndPid(object app)
         {
             try
             {
@@ -1324,23 +1239,25 @@ namespace LeonardoEngineerStudio
             }
         }
 
-        private static void CloseExcelQuietly(object app, object books, object wb, uint ownedPid)
+        internal static void CloseExcelQuietly(object app, object books, object wb, uint ownedPid)
         {
             try { if (wb != null) ComCall(wb, "Close", false); } catch { }
             ReleaseCom(wb);
             ReleaseCom(books);
             try { if (app != null) ComCall(app, "Quit"); } catch { }
             ReleaseCom(app);
+            try { GC.Collect(); GC.WaitForPendingFinalizers(); } catch { }
             CleanupOwnedPid(ownedPid);
         }
 
-        private static void CloseWordQuietly(object app, object docs, object doc, uint ownedPid)
+        internal static void CloseWordQuietly(object app, object docs, object doc, uint ownedPid)
         {
             try { if (doc != null) ComCall(doc, "Close", 0); } catch { }
             ReleaseCom(doc);
             ReleaseCom(docs);
             try { if (app != null) ComCall(app, "Quit", 0); } catch { }
             ReleaseCom(app);
+            try { GC.Collect(); GC.WaitForPendingFinalizers(); } catch { }
             CleanupOwnedPid(ownedPid);
             if (ownedPid == 0) Thread.Sleep(250);
         }
@@ -1363,7 +1280,7 @@ namespace LeonardoEngineerStudio
             }
         }
 
-        private static void ReleaseCom(object obj)
+        internal static void ReleaseCom(object obj)
         {
             if (obj == null) return;
             try
@@ -1378,7 +1295,7 @@ namespace LeonardoEngineerStudio
             }
         }
 
-        private static bool IsValidPdf(string path)
+        internal static bool IsValidPdf(string path)
         {
             if (!File.Exists(path)) return false;
             using (FileStream stream = File.OpenRead(path))

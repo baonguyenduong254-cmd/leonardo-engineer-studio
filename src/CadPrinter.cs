@@ -15,6 +15,12 @@ namespace LeonardoEngineerStudio
         public string ColorMode { get; set; }
         public string PlotArea { get; set; }
         public string ExcelScaleMode { get; set; }
+        public int ExcelZoomPercent { get; set; }
+        public double MarginTopMm { get; set; }
+        public double MarginBottomMm { get; set; }
+        public double MarginLeftMm { get; set; }
+        public double MarginRightMm { get; set; }
+        public bool CenterHorizontally { get; set; }
         public bool FitToPaper { get; set; }
         public bool CenterPlot { get; set; }
         public string OutputPdfPath { get; set; }
@@ -27,6 +33,12 @@ namespace LeonardoEngineerStudio
             ColorMode = "Color";
             PlotArea = "Extents";
             ExcelScaleMode = "Fit1PageWide";
+            ExcelZoomPercent = 100;
+            MarginTopMm = 12.0;
+            MarginBottomMm = 12.0;
+            MarginLeftMm = 10.0;
+            MarginRightMm = 10.0;
+            CenterHorizontally = true;
             FitToPaper = true;
             CenterPlot = true;
             OutputPdfPath = "";

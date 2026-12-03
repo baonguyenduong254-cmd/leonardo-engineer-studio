@@ -35,7 +35,7 @@ namespace LeonardoEngineerStudio
 
     public static class AutoUpdater
     {
-        public const string CurrentVersion = "2.1.0";
+        public const string CurrentVersion = "2.2.0";
         public const string DefaultRepoSlug = "baonguyenduong254-cmd/leonardo-engineer-studio";
 
         public static int CompareVersions(string left, string right)

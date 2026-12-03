@@ -712,7 +712,12 @@ namespace LeonardoEngineerStudio
                     string outXlsxCom = Path.Combine(tempDir, "com_out.xlsx");
                     int xlComPatched = OfficeComEngine.PatchExcelCom(sampleXlsx, outXlsxCom, xlComScan.Occurrences, xlUniq, officeCfg, comHdr, true);
                     OfficeScanResult xlVerify = OfficeComEngine.ScanExcelCom(outXlsxCom, "F_XL_VER", officeCfg);
-                    if (xlComPatched < 2 || xlVerify.Occurrences.Count < 2 || !xlVerify.Occurrences[0].RawText.StartsWith("EN_COM:"))
+                    bool foundEnCom = false;
+                    for (int vi = 0; vi < xlVerify.Occurrences.Count; vi++)
+                    {
+                        if ((xlVerify.Occurrences[vi].RawText ?? "").StartsWith("EN_COM:", StringComparison.Ordinal)) { foundEnCom = true; break; }
+                    }
+                    if (xlComPatched < 2 || xlVerify.Occurrences.Count < 2 || !foundEnCom)
                     {
                         Console.WriteLine("FAIL: PatchExcelCom verification failed.");
                         return 36;
@@ -752,8 +757,14 @@ namespace LeonardoEngineerStudio
                         string varDst = Path.Combine(tempDir, "patched_" + Path.GetFileName(varSrc));
                         int varPatched = OfficeComEngine.PatchExcelCom(varSrc, varDst, varScan.Occurrences, varUniq, officeCfg, comHdr, true);
                         OfficeScanResult varVer = OfficeComEngine.ScanExcelCom(varDst, "F_XLVER_" + ep, officeCfg);
-                        if (varPatched < 2 || varVer.Occurrences.Count < 2 || !varVer.Occurrences[0].RawText.StartsWith("EN_COM:") ||
-                            !VerifyExcelCellFormulaIntact(varDst, 2, 3, "=SUM(10,20)"))
+                        bool foundVarEn = false;
+                        for (int vi = 0; vi < varVer.Occurrences.Count; vi++)
+                        {
+                            if ((varVer.Occurrences[vi].RawText ?? "").StartsWith("EN_COM:", StringComparison.Ordinal)) { foundVarEn = true; break; }
+                        }
+                        // TableTop banner inserts row 1 cleanly, shifting formula row 2 -> row 3 intact!
+                        if (varPatched < 2 || varVer.Occurrences.Count < 2 || !foundVarEn ||
+                            !VerifyExcelCellFormulaIntact(varDst, 3, 3, "=SUM(10,20)"))
                         {
                             Console.WriteLine("FAIL: Legacy/Macro Excel round-trip or formula check failed for " + Path.GetFileName(varSrc));
                             return 36;
@@ -843,7 +854,123 @@ namespace LeonardoEngineerStudio
                 }
                 Console.WriteLine("[24] Legacy/Modern/Macro Excel (.xls/.xlsx/.xlsm/.xlsb) & Word (.doc/.docx/.docm/.rtf) Extension Routing PASS!");
 
-                Console.WriteLine("=== ALL 24 SELF-TESTS PASSED ===");
+                // 25-27. Excel Page Break View Inspection, Table-Top Logo Header & Selective PDF Printing
+                if (OfficeComEngine.IsExcelAvailable())
+                {
+                    string messyXlsx = Path.Combine(tempDir, "messy_print_test.xlsx");
+                    BuildMessyExcelWorkbookForPrintTest(messyXlsx);
+
+                    // 25. Smart Bordered Table Detection + Stray Outlier Exclusion + Empty Sheet Skip
+                    ExcelWorkbookInspectResult insp = ExcelPrintStudioEngine.InspectExcelForPrintCom(messyXlsx);
+                    ExcelSheetInspectData mainSh = null, emptySh = null;
+                    for (int si = 0; si < insp.Sheets.Count; si++)
+                    {
+                        if (string.Equals(insp.Sheets[si].SheetName, "MainTable", StringComparison.OrdinalIgnoreCase)) mainSh = insp.Sheets[si];
+                        if (string.Equals(insp.Sheets[si].SheetName, "EmptySheet", StringComparison.OrdinalIgnoreCase)) emptySh = insp.Sheets[si];
+                    }
+                    if (!insp.Success || insp.Sheets.Count != 2 || mainSh == null || emptySh == null ||
+                        mainSh.IsEmpty || !mainSh.Included ||
+                        mainSh.AutoLastCol > 7 || mainSh.AutoLastRow > 12 ||
+                        !emptySh.IsEmpty || emptySh.Included)
+                    {
+                        Console.WriteLine("FAIL [25]: InspectExcelForPrintCom failed bounds/empty check: err=" + insp.Error +
+                            (mainSh != null ? (" Auto=" + mainSh.AutoFirstCol + ".." + mainSh.AutoLastCol + ",R=" + mainSh.AutoLastRow) : ""));
+                        return 42;
+                    }
+                    Console.WriteLine(string.Format("[25] Page Break View Auto-Table & Empty-Sheet Skip PASS (Table=A{0}:{1}{2}, ignored M25/N26, EmptySheet=Empty)!",
+                        mainSh.AutoFirstRow, ExcelPrintStudioEngine.ToColLetters(mainSh.AutoLastCol), mainSh.AutoLastRow));
+
+                    // 26. Idempotent Table-Top Banner Header Insertion (spanning ONLY firstCol..lastCol)
+                    string pbLogoPng = Path.Combine(tempDir, "pb_logo.png");
+                    ExtractEmbeddedResourceToFile("app.png", pbLogoPng);
+                    OfficeHeaderConfig pbHdr = new OfficeHeaderConfig();
+                    pbHdr.Enabled = true;
+                    pbHdr.HeaderAnchorMode = "TableTop";
+                    pbHdr.RepeatBannerOnPages = true;
+                    pbHdr.LeftText = "TDS Company";
+                    pbHdr.CenterText = "{FILE}";
+                    pbHdr.RightText = "{DATE}";
+                    pbHdr.LogoPath = pbLogoPng;
+                    pbHdr.LogoPosition = "left";
+                    pbHdr.LogoHeightMm = 12;
+
+                    CadPrintOptions pbOpt = new CadPrintOptions();
+                    pbOpt.PaperSize = "A3";
+                    pbOpt.Orientation = "Landscape";
+                    pbOpt.ExcelScaleMode = "ManualZoom";
+                    pbOpt.ExcelZoomPercent = 85;
+                    pbOpt.CenterHorizontally = true;
+
+                    ExcelWorkbookPrintPlan pbPlan = new ExcelWorkbookPrintPlan { FilePath = messyXlsx };
+                    pbPlan.Sheets.Add(new ExcelSheetPrintPlan
+                    {
+                        SheetIndex = mainSh.SheetIndex,
+                        SheetName = mainSh.SheetName,
+                        Included = true,
+                        FirstRow = mainSh.AutoFirstRow,
+                        FirstCol = mainSh.AutoFirstCol,
+                        LastRow = mainSh.AutoLastRow,
+                        LastCol = mainSh.AutoLastCol,
+                        HBreaks = new List<int> { 7 },
+                        VBreaks = new List<int> { 4 }
+                    });
+                    pbPlan.Sheets.Add(new ExcelSheetPrintPlan
+                    {
+                        SheetIndex = emptySh.SheetIndex,
+                        SheetName = emptySh.SheetName,
+                        Included = false
+                    });
+
+                    string tableHdrOut1 = Path.Combine(tempDir, "table_hdr_once.xlsx");
+                    string tableHdrOut2 = Path.Combine(tempDir, "table_hdr_twice.xlsx");
+                    string applyMsg;
+                    if (!ExcelPrintStudioEngine.ApplyPrintSetupAndHeaderToExcelCom(messyXlsx, tableHdrOut1, pbPlan, pbOpt, pbHdr, out applyMsg))
+                    {
+                        Console.WriteLine("FAIL [26]: ApplyPrintSetupAndHeaderToExcelCom first pass failed: " + applyMsg);
+                        return 43;
+                    }
+                    ExcelWorkbookInspectResult inspAfter1 = ExcelPrintStudioEngine.InspectExcelForPrintCom(tableHdrOut1);
+                    ExcelSheetInspectData mainAfter1 = null;
+                    for (int si = 0; si < inspAfter1.Sheets.Count; si++)
+                        if (string.Equals(inspAfter1.Sheets[si].SheetName, "MainTable", StringComparison.OrdinalIgnoreCase)) mainAfter1 = inspAfter1.Sheets[si];
+                    if (!inspAfter1.Success || mainAfter1 == null || !mainAfter1.HasLesHeaderBanner)
+                    {
+                        Console.WriteLine("FAIL [26]: _LES_HDR_BANNER missing after TableTop apply.");
+                        return 43;
+                    }
+                    pbPlan.Sheets[0].FirstRow = mainAfter1.PrintFirstRow;
+                    pbPlan.Sheets[0].LastRow = mainAfter1.PrintLastRow;
+                    if (!ExcelPrintStudioEngine.ApplyPrintSetupAndHeaderToExcelCom(tableHdrOut1, tableHdrOut2, pbPlan, pbOpt, pbHdr, out applyMsg))
+                    {
+                        Console.WriteLine("FAIL [26]: ApplyPrintSetupAndHeaderToExcelCom second pass failed: " + applyMsg);
+                        return 43;
+                    }
+                    ExcelWorkbookInspectResult inspAfter2 = ExcelPrintStudioEngine.InspectExcelForPrintCom(tableHdrOut2);
+                    ExcelSheetInspectData mainAfter2 = null;
+                    for (int si = 0; si < inspAfter2.Sheets.Count; si++)
+                        if (string.Equals(inspAfter2.Sheets[si].SheetName, "MainTable", StringComparison.OrdinalIgnoreCase)) mainAfter2 = inspAfter2.Sheets[si];
+                    if (!inspAfter2.Success || mainAfter2 == null || mainAfter2.UsedLastRow != mainAfter1.UsedLastRow)
+                    {
+                        Console.WriteLine("FAIL [26]: Idempotent second apply shifted rows unexpectedly.");
+                        return 43;
+                    }
+                    Console.WriteLine("[26] Idempotent Table-Top Header Banner (firstCol..lastCol + Logo + RepeatTitleRows) PASS!");
+
+                    // 27. Multi-Sheet Selective PDF Export with Manual H/V Breaks & Table-Top Header
+                    string pbPdfOut = Path.Combine(tempDir, "pagebreak_plan_out.pdf");
+                    pbOpt.OutputPdfPath = pbPdfOut;
+                    pbPlan.Sheets[0].FirstRow = mainSh.AutoFirstRow;
+                    pbPlan.Sheets[0].LastRow = mainSh.AutoLastRow;
+                    CadPrintResult pbPdfRes = ExcelPrintStudioEngine.PrintExcelWithPlanCom(messyXlsx, pbPlan, pbOpt, pbHdr, true, null);
+                    if (!pbPdfRes.Success || !File.Exists(pbPdfOut) || new FileInfo(pbPdfOut).Length < 4096)
+                    {
+                        Console.WriteLine("FAIL [27]: PrintExcelWithPlanCom failed: " + pbPdfRes.Message);
+                        return 44;
+                    }
+                    Console.WriteLine(string.Format("[27] Selective Excel PDF Print (Custom PrintArea + H/V Breaks + Table-Top Logo) PASS ({0:N0} bytes)!", new FileInfo(pbPdfOut).Length));
+                }
+
+                Console.WriteLine("=== ALL 27 SELF-TESTS PASSED ===");
                 return 0;
             }
             catch (Exception ex)
@@ -1050,6 +1177,64 @@ namespace LeonardoEngineerStudio
             {
                 if (cell != null) try { Marshal.FinalReleaseComObject(cell); } catch { }
                 if (ws != null) try { Marshal.FinalReleaseComObject(ws); } catch { }
+                if (wb != null) try { Marshal.FinalReleaseComObject(wb); } catch { }
+                if (books != null) try { Marshal.FinalReleaseComObject(books); } catch { }
+                if (app != null) { try { TestComCall(app, "Quit"); } catch { } try { Marshal.FinalReleaseComObject(app); } catch { } }
+            }
+        }
+
+        private static void BuildMessyExcelWorkbookForPrintTest(string dstPath)
+        {
+            Type xlType = Type.GetTypeFromProgID("Excel.Application", true);
+            object app = null, books = null, wb = null, sheets = null, ws1 = null, ws2 = null;
+            try
+            {
+                app = Activator.CreateInstance(xlType);
+                TestComSet(app, "Visible", false);
+                TestComSet(app, "DisplayAlerts", false);
+                books = TestComGet(app, "Workbooks");
+                wb = TestComCall(books, "Add");
+                sheets = TestComGet(wb, "Worksheets");
+                ws1 = TestComGet(sheets, "Item", 1);
+                TestComSet(ws1, "Name", "MainTable");
+
+                object titleCell = TestComGet(ws1, "Cells", 2, 1);
+                TestComSet(titleCell, "Value2", "Bang Khoi Luong Du An");
+                Marshal.FinalReleaseComObject(titleCell);
+
+                for (int r = 3; r <= 10; r++)
+                {
+                    for (int c = 1; c <= 6; c++)
+                    {
+                        object cell = TestComGet(ws1, "Cells", r, c);
+                        TestComSet(cell, "Value2", r == 3 ? ("Col_" + c) : (c == 1 ? ("Hang_muc_" + r) : (object)(r * c * 10)));
+                        object bdrs = TestComGet(cell, "Borders");
+                        TestComSet(bdrs, "LineStyle", 1);
+                        Marshal.FinalReleaseComObject(bdrs);
+                        Marshal.FinalReleaseComObject(cell);
+                    }
+                }
+
+                // Stray scratchpad notes far outside bordered table (M25, N26)
+                object s1 = TestComGet(ws1, "Cells", 25, 13);
+                TestComSet(s1, "Value2", 99999);
+                Marshal.FinalReleaseComObject(s1);
+                object s2 = TestComGet(ws1, "Cells", 26, 14);
+                TestComSet(s2, "Value2", "Stray Scratchpad Note");
+                Marshal.FinalReleaseComObject(s2);
+
+                ws2 = TestComCall(sheets, "Add");
+                TestComSet(ws2, "Name", "EmptySheet");
+
+                if (File.Exists(dstPath)) File.Delete(dstPath);
+                TestComCall(wb, "SaveAs", Path.GetFullPath(dstPath), 51);
+                TestComCall(wb, "Close", false);
+            }
+            finally
+            {
+                if (ws2 != null) try { Marshal.FinalReleaseComObject(ws2); } catch { }
+                if (ws1 != null) try { Marshal.FinalReleaseComObject(ws1); } catch { }
+                if (sheets != null) try { Marshal.FinalReleaseComObject(sheets); } catch { }
                 if (wb != null) try { Marshal.FinalReleaseComObject(wb); } catch { }
                 if (books != null) try { Marshal.FinalReleaseComObject(books); } catch { }
                 if (app != null) { try { TestComCall(app, "Quit"); } catch { } try { Marshal.FinalReleaseComObject(app); } catch { } }

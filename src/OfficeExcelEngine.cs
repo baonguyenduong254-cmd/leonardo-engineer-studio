@@ -23,6 +23,8 @@ namespace LeonardoEngineerStudio
         public string LogoPath { get; set; }
         public string LogoPosition { get; set; }
         public int LogoHeightMm { get; set; }
+        public string HeaderAnchorMode { get; set; }
+        public bool RepeatBannerOnPages { get; set; }
 
         public OfficeHeaderConfig()
         {
@@ -39,6 +41,8 @@ namespace LeonardoEngineerStudio
             LogoPath = "";
             LogoPosition = "left";
             LogoHeightMm = 14;
+            HeaderAnchorMode = "TableTop";
+            RepeatBannerOnPages = true;
         }
     }
 

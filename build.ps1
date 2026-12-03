@@ -19,6 +19,7 @@ $sources = @(
     (Join-Path $root "src\OfficeExcelEngine.cs"),
     (Join-Path $root "src\OfficeWordEngine.cs"),
     (Join-Path $root "src\OfficeComEngine.cs"),
+    (Join-Path $root "src\ExcelPrintStudioEngine.cs"),
     (Join-Path $root "src\LayoutBeautifier.cs"),
     (Join-Path $root "src\CadPrinter.cs"),
     (Join-Path $root "src\AutoUpdater.cs"),

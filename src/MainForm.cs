@@ -79,6 +79,9 @@ namespace LeonardoEngineerStudio
         private UpdateCheckResult _updateInfo = null;
         private List<Dictionary<string, object>> _recentPdfs = new List<Dictionary<string, object>>();
         private string _logoPreviewDataUri = "";
+        private string _previewDir = "";
+        private Dictionary<string, ExcelWorkbookPrintPlan> _excelPrintPlans = new Dictionary<string, ExcelWorkbookPrintPlan>(StringComparer.OrdinalIgnoreCase);
+        private bool _widePrintStudio = false;
         private List<UniqueTranslationItem> _uniqueItems = new List<UniqueTranslationItem>();
         private Dictionary<string, UniqueTranslationItem> _uniqueById = new Dictionary<string, UniqueTranslationItem>(StringComparer.OrdinalIgnoreCase);
         private List<string> _discoveredLayers = new List<string>();
@@ -385,8 +388,10 @@ namespace LeonardoEngineerStudio
                     "LeonardoEngineerStudio");
                 string profileDir = Path.Combine(appData, "WebView2Profile");
                 string uiDir = Path.Combine(appData, "ui");
+                _previewDir = Path.Combine(appData, "preview");
                 Directory.CreateDirectory(profileDir);
                 Directory.CreateDirectory(uiDir);
+                Directory.CreateDirectory(_previewDir);
 
                 ExtractEmbeddedTextResource("studio.html", Path.Combine(uiDir, "studio.html"), true);
                 ExtractEmbeddedTextResource("app.png", Path.Combine(uiDir, "app.png"), true);
@@ -399,6 +404,10 @@ namespace LeonardoEngineerStudio
                 _studioView.CoreWebView2.SetVirtualHostNameToFolderMapping(
                     "studio.local",
                     uiDir,
+                    CoreWebView2HostResourceAccessKind.Allow);
+                _studioView.CoreWebView2.SetVirtualHostNameToFolderMapping(
+                    "les-preview.local",
+                    _previewDir,
                     CoreWebView2HostResourceAccessKind.Allow);
                 _studioView.CoreWebView2.WebMessageReceived += StudioView_WebMessageReceived;
                 _studioView.CoreWebView2.Navigate("https://studio.local/studio.html");
@@ -771,6 +780,7 @@ namespace LeonardoEngineerStudio
                 {
                     PauseAutoQueue("Queue cleared.");
                     _jobs.Clear();
+                    _excelPrintPlans.Clear();
                     _allScannedOccurrences.Clear();
                     _occurrences.Clear();
                     _shieldAnalysis = null;
@@ -817,7 +827,69 @@ namespace LeonardoEngineerStudio
                     ApplySettingsFromUi(msg);
                     SettingsStore.Save(_settings);
                     string targetFileId = msg.ContainsKey("fileId") && msg["fileId"] != null ? msg["fileId"].ToString() : "";
+                    ExcelWorkbookPrintPlan customPlan = ParseExcelPlanFromMessage(msg);
+                    if (customPlan != null && !string.IsNullOrEmpty(targetFileId))
+                    {
+                        _excelPrintPlans[targetFileId] = customPlan;
+                    }
                     await PrintDwgsToPdfAsync(targetFileId);
+                }
+                else if (action == "inspectExcelPrint")
+                {
+                    string targetFileId = msg.ContainsKey("fileId") && msg["fileId"] != null ? msg["fileId"].ToString() : "";
+                    await InspectExcelPrintAsync(targetFileId);
+                }
+                else if (action == "saveExcelPrintPlan")
+                {
+                    string targetFileId = msg.ContainsKey("fileId") && msg["fileId"] != null ? msg["fileId"].ToString() : "";
+                    ExcelWorkbookPrintPlan p = ParseExcelPlanFromMessage(msg);
+                    if (p != null && !string.IsNullOrEmpty(targetFileId))
+                    {
+                        _excelPrintPlans[targetFileId] = p;
+                    }
+                }
+                else if (action == "previewExcelPrint")
+                {
+                    ApplySettingsFromUi(msg);
+                    SettingsStore.Save(_settings);
+                    string targetFileId = msg.ContainsKey("fileId") && msg["fileId"] != null ? msg["fileId"].ToString() : "";
+                    int rev = msg.ContainsKey("revision") && msg["revision"] != null ? Convert.ToInt32(msg["revision"]) : 1;
+                    ExcelWorkbookPrintPlan p = ParseExcelPlanFromMessage(msg);
+                    if (p != null && !string.IsNullOrEmpty(targetFileId))
+                    {
+                        _excelPrintPlans[targetFileId] = p;
+                    }
+                    await PreviewExcelPrintAsync(targetFileId, p, rev);
+                }
+                else if (action == "applyExcelPrintToFile")
+                {
+                    ApplySettingsFromUi(msg);
+                    SettingsStore.Save(_settings);
+                    string targetFileId = msg.ContainsKey("fileId") && msg["fileId"] != null ? msg["fileId"].ToString() : "";
+                    ExcelWorkbookPrintPlan p = ParseExcelPlanFromMessage(msg);
+                    if (p != null && !string.IsNullOrEmpty(targetFileId))
+                    {
+                        _excelPrintPlans[targetFileId] = p;
+                    }
+                    await ApplyExcelPrintToFileAsync(targetFileId, p);
+                }
+                else if (action == "toggleWidePrintStudio")
+                {
+                    _widePrintStudio = !_widePrintStudio;
+                    try
+                    {
+                        if (_widePrintStudio)
+                        {
+                            int targetDist = Math.Max(420, Math.Min(_split.Width - 260, (int)(_split.Width * 0.78)));
+                            _split.SplitterDistance = targetDist;
+                        }
+                        else
+                        {
+                            _split.SplitterDistance = Math.Max(420, (int)(_split.Width * 0.47));
+                        }
+                    }
+                    catch { }
+                    PushStateToUi();
                 }
                 else if (action == "openPath")
                 {
@@ -948,6 +1020,8 @@ namespace LeonardoEngineerStudio
                     if (oh.ContainsKey("ColorHex") && oh["ColorHex"] != null) _settings.OfficeHeader.ColorHex = oh["ColorHex"].ToString();
                     if (oh.ContainsKey("LogoPath") && oh["LogoPath"] != null) _settings.OfficeHeader.LogoPath = oh["LogoPath"].ToString();
                     if (oh.ContainsKey("LogoPosition") && oh["LogoPosition"] != null) _settings.OfficeHeader.LogoPosition = oh["LogoPosition"].ToString();
+                    if (oh.ContainsKey("HeaderAnchorMode") && oh["HeaderAnchorMode"] != null) _settings.OfficeHeader.HeaderAnchorMode = oh["HeaderAnchorMode"].ToString();
+                    if (oh.ContainsKey("RepeatBannerOnPages") && oh["RepeatBannerOnPages"] != null) _settings.OfficeHeader.RepeatBannerOnPages = Convert.ToBoolean(oh["RepeatBannerOnPages"]);
                     if (oh.ContainsKey("LogoHeightMm") && oh["LogoHeightMm"] != null)
                     {
                         int lmm;
@@ -972,9 +1046,29 @@ namespace LeonardoEngineerStudio
                 if (po.ContainsKey("Quality") && po["Quality"] != null) _settings.PrintOptions.Quality = po["Quality"].ToString();
                 if (po.ContainsKey("PlotArea") && po["PlotArea"] != null) _settings.PrintOptions.PlotArea = po["PlotArea"].ToString();
                 if (po.ContainsKey("ExcelScaleMode") && po["ExcelScaleMode"] != null) _settings.PrintOptions.ExcelScaleMode = po["ExcelScaleMode"].ToString();
+                if (po.ContainsKey("ExcelZoomPercent") && po["ExcelZoomPercent"] != null)
+                {
+                    int zp;
+                    if (int.TryParse(po["ExcelZoomPercent"].ToString(), out zp) && zp >= 20 && zp <= 200) _settings.PrintOptions.ExcelZoomPercent = zp;
+                }
+                if (po.ContainsKey("MarginTopMm") && po["MarginTopMm"] != null) _settings.PrintOptions.MarginTopMm = ParseDoubleSafe(po["MarginTopMm"], 12.0);
+                if (po.ContainsKey("MarginBottomMm") && po["MarginBottomMm"] != null) _settings.PrintOptions.MarginBottomMm = ParseDoubleSafe(po["MarginBottomMm"], 12.0);
+                if (po.ContainsKey("MarginLeftMm") && po["MarginLeftMm"] != null) _settings.PrintOptions.MarginLeftMm = ParseDoubleSafe(po["MarginLeftMm"], 10.0);
+                if (po.ContainsKey("MarginRightMm") && po["MarginRightMm"] != null) _settings.PrintOptions.MarginRightMm = ParseDoubleSafe(po["MarginRightMm"], 10.0);
+                if (po.ContainsKey("CenterHorizontally") && po["CenterHorizontally"] != null) _settings.PrintOptions.CenterHorizontally = Convert.ToBoolean(po["CenterHorizontally"]);
                 if (po.ContainsKey("FitToPaper") && po["FitToPaper"] != null) _settings.PrintOptions.FitToPaper = Convert.ToBoolean(po["FitToPaper"]);
                 if (po.ContainsKey("CenterPlot") && po["CenterPlot"] != null) _settings.PrintOptions.CenterPlot = Convert.ToBoolean(po["CenterPlot"]);
             }
+        }
+
+        private static double ParseDoubleSafe(object val, double fallback)
+        {
+            double d;
+            if (val != null && double.TryParse(val.ToString(), System.Globalization.NumberStyles.Any, System.Globalization.CultureInfo.InvariantCulture, out d) && d >= 0 && d <= 80)
+            {
+                return d;
+            }
+            return fallback;
         }
 
         public static List<string> ParseExcludeLayers(object rawValue)
@@ -2162,6 +2256,218 @@ namespace LeonardoEngineerStudio
             await Task.FromResult(0);
         }
 
+        private static CadPrintOptions BuildEffectivePrintOptions(CadPrintOptions src, string outPdf)
+        {
+            CadPrintOptions opt = src ?? new CadPrintOptions();
+            CadPrintOptions fileOpt = new CadPrintOptions();
+            fileOpt.PaperSize = opt.PaperSize;
+            fileOpt.Orientation = opt.Orientation;
+            fileOpt.ColorMode = opt.ColorMode;
+            fileOpt.Quality = opt.Quality;
+            fileOpt.PlotArea = opt.PlotArea;
+            fileOpt.ExcelScaleMode = opt.ExcelScaleMode;
+            fileOpt.ExcelZoomPercent = opt.ExcelZoomPercent;
+            fileOpt.MarginTopMm = opt.MarginTopMm;
+            fileOpt.MarginBottomMm = opt.MarginBottomMm;
+            fileOpt.MarginLeftMm = opt.MarginLeftMm;
+            fileOpt.MarginRightMm = opt.MarginRightMm;
+            fileOpt.CenterHorizontally = opt.CenterHorizontally;
+            fileOpt.FitToPaper = opt.FitToPaper;
+            fileOpt.CenterPlot = opt.CenterPlot;
+            fileOpt.OutputPdfPath = outPdf;
+            return fileOpt;
+        }
+
+        private CadFileJob FindExcelJobForPrint(string fileId)
+        {
+            if (!string.IsNullOrEmpty(fileId))
+            {
+                for (int i = 0; i < _jobs.Count; i++)
+                {
+                    if (string.Equals(_jobs[i].Id, fileId, StringComparison.OrdinalIgnoreCase) &&
+                        OfficeComEngine.IsExcelExtension(_jobs[i].Extension))
+                    {
+                        return _jobs[i];
+                    }
+                }
+            }
+            for (int i = 0; i < _jobs.Count; i++)
+            {
+                if (OfficeComEngine.IsExcelExtension(_jobs[i].Extension)) return _jobs[i];
+            }
+            return null;
+        }
+
+        private ExcelWorkbookPrintPlan ParseExcelPlanFromMessage(Dictionary<string, object> msg)
+        {
+            if (msg == null || !msg.ContainsKey("plan") || msg["plan"] == null) return null;
+            try
+            {
+                string raw = _json.Serialize(msg["plan"]);
+                return _json.Deserialize<ExcelWorkbookPrintPlan>(raw);
+            }
+            catch
+            {
+                return null;
+            }
+        }
+
+        private void CleanupOldPreviewPdfs()
+        {
+            if (string.IsNullOrEmpty(_previewDir) || !Directory.Exists(_previewDir)) return;
+            try
+            {
+                string[] files = Directory.GetFiles(_previewDir, "preview_*.pdf");
+                for (int i = 0; i < files.Length; i++)
+                {
+                    try { File.Delete(files[i]); } catch { }
+                }
+            }
+            catch { }
+        }
+
+        private async Task InspectExcelPrintAsync(string fileId)
+        {
+            CadFileJob job = FindExcelJobForPrint(fileId);
+            if (job == null)
+            {
+                PostStudioJsonCallback("onExcelInspectResult", new Dictionary<string, object>
+                {
+                    { "Success", false },
+                    { "Error", "Chua co file Excel nao trong hang doi." }
+                });
+                return;
+            }
+
+            string srcFile = (!string.IsNullOrEmpty(job.OutputPath) && File.Exists(job.OutputPath)) ? job.OutputPath : job.Path;
+            AddLog("Inspecting Excel structure & Page Breaks: " + Path.GetFileName(srcFile) + "...");
+
+            ExcelWorkbookInspectResult insp = await Task.Run(delegate
+            {
+                return ExcelPrintStudioEngine.InspectExcelForPrintCom(srcFile);
+            });
+
+            ExcelWorkbookPrintPlan cachedPlan = null;
+            _excelPrintPlans.TryGetValue(job.Id, out cachedPlan);
+
+            Dictionary<string, object> payload = new Dictionary<string, object>();
+            payload["FileId"] = job.Id;
+            payload["Success"] = insp.Success;
+            payload["Error"] = insp.Error;
+            payload["FilePath"] = srcFile;
+            payload["FileName"] = Path.GetFileName(srcFile);
+            payload["Sheets"] = insp.Sheets;
+            payload["SavedPlan"] = cachedPlan;
+
+            PostStudioJsonCallback("onExcelInspectResult", payload);
+            if (insp.Success)
+            {
+                AddLog(string.Format("Excel Page Break View loaded: {0} sheet(s).", insp.Sheets.Count));
+            }
+            else
+            {
+                AddLog("Excel inspect failed: " + insp.Error);
+            }
+        }
+
+        private async Task PreviewExcelPrintAsync(string fileId, ExcelWorkbookPrintPlan plan, int revision)
+        {
+            CadFileJob job = FindExcelJobForPrint(fileId);
+            if (job == null)
+            {
+                PostStudioJsonCallback("onExcelPreviewReady", new Dictionary<string, object>
+                {
+                    { "revision", revision }, { "ok", false }, { "message", "Khong tim thay file Excel." }
+                });
+                return;
+            }
+
+            string srcFile = (!string.IsNullOrEmpty(job.OutputPath) && File.Exists(job.OutputPath)) ? job.OutputPath : job.Path;
+            if (string.IsNullOrEmpty(_previewDir))
+            {
+                _previewDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "LeonardoEngineerStudio", "preview");
+            }
+            Directory.CreateDirectory(_previewDir);
+            CleanupOldPreviewPdfs();
+
+            string fileName = "preview_" + DateTime.UtcNow.Ticks.ToString() + ".pdf";
+            string pdfOut = Path.Combine(_previewDir, fileName);
+            CadPrintOptions fileOpt = BuildEffectivePrintOptions(_settings.PrintOptions, pdfOut);
+            OfficeHeaderConfig hdrCfg = _settings.OfficeHeader ?? new OfficeHeaderConfig();
+
+            AddLog("Generating Live PDF Preview for " + Path.GetFileName(srcFile) + "...");
+            CadPrintResult res = await Task.Run(delegate
+            {
+                return ExcelPrintStudioEngine.PrintExcelWithPlanCom(srcFile, plan, fileOpt, hdrCfg, true, delegate(string m) { AddLogSafe(m); });
+            });
+
+            Dictionary<string, object> reply = new Dictionary<string, object>();
+            reply["revision"] = revision;
+            reply["ok"] = res.Success;
+            reply["url"] = res.Success ? ("https://les-preview.local/" + fileName + "#view=FitH") : "";
+            reply["message"] = res.Message;
+            PostStudioJsonCallback("onExcelPreviewReady", reply);
+
+            if (res.Success) AddLog("Live PDF Preview ready (" + res.Message + ").");
+            else AddLog("Live PDF Preview failed: " + res.Message);
+        }
+
+        private async Task ApplyExcelPrintToFileAsync(string fileId, ExcelWorkbookPrintPlan plan)
+        {
+            CadFileJob job = FindExcelJobForPrint(fileId);
+            if (job == null) return;
+
+            string srcFile = (!string.IsNullOrEmpty(job.OutputPath) && File.Exists(job.OutputPath)) ? job.OutputPath : job.Path;
+            string outDir = _settings.OutputDir;
+            if (string.IsNullOrWhiteSpace(outDir))
+            {
+                outDir = Path.Combine(Path.GetDirectoryName(job.Path), "LES_Translated");
+            }
+            Directory.CreateDirectory(outDir);
+
+            string baseName = Path.GetFileNameWithoutExtension(job.Path);
+            string ext = Path.GetExtension(srcFile);
+            string targetOut = (!string.IsNullOrEmpty(job.OutputPath) && File.Exists(job.OutputPath))
+                ? job.OutputPath
+                : Path.Combine(outDir, baseName + "_translated" + ext);
+
+            CadPrintOptions opt = BuildEffectivePrintOptions(_settings.PrintOptions, "");
+            OfficeHeaderConfig hdrCfg = _settings.OfficeHeader ?? new OfficeHeaderConfig();
+
+            AddLog("Saving Header & Page Break Setup to " + Path.GetFileName(targetOut) + "...");
+            string msg = "";
+            bool ok = await Task.Run(delegate
+            {
+                return ExcelPrintStudioEngine.ApplyPrintSetupAndHeaderToExcelCom(srcFile, targetOut, plan, opt, hdrCfg, out msg);
+            });
+
+            if (ok)
+            {
+                job.OutputPath = targetOut;
+                job.Status = "done";
+                job.StageMessage = msg;
+                AddLog("Saved Excel with Table Header & Page Setup: " + targetOut);
+                PushStateToUi();
+                await InspectExcelPrintAsync(job.Id);
+            }
+            else
+            {
+                AddLog("Apply to Excel failed: " + msg);
+            }
+        }
+
+        private void PostStudioJsonCallback(string fnName, object payload)
+        {
+            if (_studioView == null || _studioView.CoreWebView2 == null || IsDisposed) return;
+            try
+            {
+                string json = _json.Serialize(payload);
+                string js = "if (typeof window." + fnName + " === 'function') window." + fnName + "(" + json + ");";
+                _studioView.CoreWebView2.ExecuteScriptAsync(js);
+            }
+            catch { }
+        }
+
         private async Task PrintDwgsToPdfAsync(string targetFileId)
         {
             List<CadFileJob> toPrint = new List<CadFileJob>();
@@ -2186,6 +2492,7 @@ namespace LeonardoEngineerStudio
             Directory.CreateDirectory(outDir);
 
             CadPrintOptions opt = _settings.PrintOptions ?? new CadPrintOptions();
+            OfficeHeaderConfig hdrCfg = _settings.OfficeHeader ?? new OfficeHeaderConfig();
             AddLog(string.Format("Printing {0} file(s) -> PDF ({1} {2}, {3}, {4})...",
                 toPrint.Count, opt.PaperSize, opt.Orientation, opt.ColorMode, opt.Quality));
 
@@ -2198,21 +2505,15 @@ namespace LeonardoEngineerStudio
                         ? job.OutputPath
                         : job.Path;
                     string pdfName = Path.GetFileNameWithoutExtension(srcFile) + ".pdf";
-                    CadPrintOptions fileOpt = new CadPrintOptions();
-                    fileOpt.PaperSize = opt.PaperSize;
-                    fileOpt.Orientation = opt.Orientation;
-                    fileOpt.ColorMode = opt.ColorMode;
-                    fileOpt.Quality = opt.Quality;
-                    fileOpt.PlotArea = opt.PlotArea;
-                    fileOpt.ExcelScaleMode = opt.ExcelScaleMode;
-                    fileOpt.FitToPaper = opt.FitToPaper;
-                    fileOpt.CenterPlot = opt.CenterPlot;
-                    fileOpt.OutputPdfPath = Path.Combine(outDir, pdfName);
+                    CadPrintOptions fileOpt = BuildEffectivePrintOptions(opt, Path.Combine(outDir, pdfName));
 
                     CadPrintResult res;
                     if (OfficeComEngine.IsExcelExtension(job.Extension))
                     {
-                        res = OfficeComEngine.PrintExcelToPdfCom(srcFile, fileOpt, delegate(string m) { AddLogSafe(m); });
+                        ExcelWorkbookPrintPlan customPlan = null;
+                        _excelPrintPlans.TryGetValue(job.Id, out customPlan);
+                        bool applyHeaderNow = string.IsNullOrEmpty(job.OutputPath) || !File.Exists(job.OutputPath);
+                        res = ExcelPrintStudioEngine.PrintExcelWithPlanCom(srcFile, customPlan, fileOpt, hdrCfg, applyHeaderNow, delegate(string m) { AddLogSafe(m); });
                     }
                     else if (OfficeComEngine.IsWordExtension(job.Extension))
                     {
@@ -2798,6 +3099,7 @@ namespace LeonardoEngineerStudio
                 state["excelCount"] = excelCount;
                 state["wordCount"] = wordCount;
                 state["logoPreviewDataUri"] = _logoPreviewDataUri ?? "";
+                state["widePrintStudio"] = _widePrintStudio;
                 state["settings"] = _settings;
                 state["tmCount"] = _tm.Count;
                 state["jobs"] = _jobs;

@@ -1,6 +1,6 @@
 @echo off
 title Leonardo Engineer Studio Installer
-echo Installing Leonardo Engineer Studio v2.1.0 to Desktop...
+echo Installing Leonardo Engineer Studio v2.2.0 to Desktop...
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File "%~dp0Install-LeonardoEngineerStudio.ps1"
 if errorlevel 1 (
     echo.
