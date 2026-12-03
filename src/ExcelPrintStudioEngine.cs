@@ -35,10 +35,21 @@ namespace LeonardoEngineerStudio
         public List<int> ExistingHBreaks { get; set; }
         public List<int> ExistingVBreaks { get; set; }
         public bool HasLesHeaderBanner { get; set; }
+        public string NativePaperSize { get; set; }
+        public string NativeOrientation { get; set; }
+        public int NativeZoom { get; set; }
+        public int NativeFitWide { get; set; }
+        public int NativeFitTall { get; set; }
+        public double NativeMarginTopMm { get; set; }
+        public double NativeMarginBottomMm { get; set; }
+        public double NativeMarginLeftMm { get; set; }
+        public double NativeMarginRightMm { get; set; }
 
         public ExcelSheetInspectData()
         {
             SheetName = "";
+            NativePaperSize = "";
+            NativeOrientation = "";
             ColWidthsPt = new double[0];
             RowHeightsPt = new double[0];
             Cells = new List<string[]>();
@@ -77,10 +88,19 @@ namespace LeonardoEngineerStudio
         public List<int> HBreaks { get; set; }
         public List<int> VBreaks { get; set; }
         public int RepeatTitleRows { get; set; }
+        public string PaperSize { get; set; }
+        public string Orientation { get; set; }
+        public string ScaleMode { get; set; }
+        public int FitWide { get; set; }
+        public int FitTall { get; set; }
+        public int ZoomPercent { get; set; }
 
         public ExcelSheetPrintPlan()
         {
             SheetName = "";
+            PaperSize = "";
+            Orientation = "";
+            ScaleMode = "";
             Included = true;
             HBreaks = new List<int>();
             VBreaks = new List<int>();
@@ -282,6 +302,27 @@ namespace LeonardoEngineerStudio
                     {
                         pr1 = tr1; pc1 = tc1; pr2 = tr2; pc2 = tc2;
                     }
+
+                    try
+                    {
+                        int pSz = Convert.ToInt32(OfficeComEngine.ComGet(ps, "PaperSize"));
+                        if (pSz == 8) d.NativePaperSize = "A3";
+                        else if (pSz == 9) d.NativePaperSize = "A4";
+                    }
+                    catch { }
+                    try
+                    {
+                        int ori = Convert.ToInt32(OfficeComEngine.ComGet(ps, "Orientation"));
+                        d.NativeOrientation = (ori == 1) ? "Portrait" : "Landscape";
+                    }
+                    catch { }
+                    d.NativeZoom = ReadPageSetupIntOrFalseZero(ps, "Zoom", 100);
+                    d.NativeFitWide = ReadPageSetupIntOrFalseZero(ps, "FitToPagesWide", 0);
+                    d.NativeFitTall = ReadPageSetupIntOrFalseZero(ps, "FitToPagesTall", 0);
+                    try { d.NativeMarginTopMm = Math.Round(Convert.ToDouble(OfficeComEngine.ComGet(ps, "TopMargin")) / PointsPerMm, 1); } catch { }
+                    try { d.NativeMarginBottomMm = Math.Round(Convert.ToDouble(OfficeComEngine.ComGet(ps, "BottomMargin")) / PointsPerMm, 1); } catch { }
+                    try { d.NativeMarginLeftMm = Math.Round(Convert.ToDouble(OfficeComEngine.ComGet(ps, "LeftMargin")) / PointsPerMm, 1); } catch { }
+                    try { d.NativeMarginRightMm = Math.Round(Convert.ToDouble(OfficeComEngine.ComGet(ps, "RightMargin")) / PointsPerMm, 1); } catch { }
                 }
                 catch { }
                 finally
@@ -354,6 +395,21 @@ namespace LeonardoEngineerStudio
             return grid;
         }
 
+        private static int ReadPageSetupIntOrFalseZero(object ps, string propName, int defaultOnError)
+        {
+            try
+            {
+                object v = OfficeComEngine.ComGet(ps, propName);
+                if (v == null || v is DBNull) return defaultOnError;
+                if (v is bool) return ((bool)v) ? 1 : 0;
+                return Convert.ToInt32(v, CultureInfo.InvariantCulture);
+            }
+            catch
+            {
+                return defaultOnError;
+            }
+        }
+
         private static double ReadColumnWidthPt(object ws, int colIndex)
         {
             object cols = null;
@@ -363,7 +419,7 @@ namespace LeonardoEngineerStudio
                 cols = OfficeComEngine.ComGet(ws, "Columns");
                 col = OfficeComEngine.ComGet(cols, "Item", colIndex);
                 double w = Convert.ToDouble(OfficeComEngine.ComGet(col, "Width"));
-                return w > 4.0 ? w : 48.0;
+                return w >= 0.0 ? w : 48.0;
             }
             catch { return 48.0; }
             finally
@@ -382,7 +438,7 @@ namespace LeonardoEngineerStudio
                 rows = OfficeComEngine.ComGet(ws, "Rows");
                 row = OfficeComEngine.ComGet(rows, "Item", rowIndex);
                 double h = Convert.ToDouble(OfficeComEngine.ComGet(row, "RowHeight"));
-                return h > 4.0 ? h : 15.0;
+                return h >= 0.0 ? h : 15.0;
             }
             catch { return 15.0; }
             finally
@@ -714,6 +770,9 @@ namespace LeonardoEngineerStudio
                     try
                     {
                         brk = OfficeComEngine.ComGet(hb, "Item", i);
+                        int bType = -4105;
+                        try { bType = Convert.ToInt32(OfficeComEngine.ComGet(brk, "Type")); } catch { }
+                        if (bType != -4135) continue; // Only import manual breaks (xlPageBreakManual)
                         loc = OfficeComEngine.ComGet(brk, "Location");
                         int row = Convert.ToInt32(OfficeComEngine.ComGet(loc, "Row"));
                         if (row > 1 && !hBreaks.Contains(row)) hBreaks.Add(row);
@@ -735,6 +794,9 @@ namespace LeonardoEngineerStudio
                     try
                     {
                         brk = OfficeComEngine.ComGet(vb, "Item", i);
+                        int bType = -4105;
+                        try { bType = Convert.ToInt32(OfficeComEngine.ComGet(brk, "Type")); } catch { }
+                        if (bType != -4135) continue; // Only import manual breaks (xlPageBreakManual)
                         loc = OfficeComEngine.ComGet(brk, "Location");
                         int col = Convert.ToInt32(OfficeComEngine.ComGet(loc, "Column"));
                         if (col > 1 && !vBreaks.Contains(col)) vBreaks.Add(col);
@@ -1577,10 +1639,15 @@ namespace LeonardoEngineerStudio
                         r2 = outR2;
                     }
 
+                    string sheetPaper = !string.IsNullOrWhiteSpace(sp.PaperSize) ? sp.PaperSize.Trim() : opt.PaperSize;
+                    string sheetOrient = !string.IsNullOrWhiteSpace(sp.Orientation) ? sp.Orientation.Trim() : opt.Orientation;
+                    bool shLand = !string.Equals(sheetOrient, "Portrait", StringComparison.OrdinalIgnoreCase);
+                    int shPaper = string.Equals(sheetPaper, "A3", StringComparison.OrdinalIgnoreCase) ? 8 : 9;
+
                     ps = OfficeComEngine.ComGet(ws, "PageSetup");
-                    try { OfficeComEngine.ComSet(ps, "Orientation", isLandscape ? 2 : 1); } catch { }
+                    try { OfficeComEngine.ComSet(ps, "Orientation", shLand ? 2 : 1); } catch { }
                     try { OfficeComEngine.ComSet(ps, "BlackAndWhite", isBw); } catch { }
-                    try { OfficeComEngine.ComSet(ps, "PaperSize", xlPaper); } catch { }
+                    try { OfficeComEngine.ComSet(ps, "PaperSize", shPaper); } catch { }
                     try { OfficeComEngine.ComSet(ps, "CenterHorizontally", opt.CenterHorizontally); } catch { }
                     try { OfficeComEngine.ComSet(ps, "LeftMargin", mLeft); } catch { }
                     try { OfficeComEngine.ComSet(ps, "RightMargin", mRight); } catch { }
@@ -1607,20 +1674,38 @@ namespace LeonardoEngineerStudio
 
                     try { OfficeComEngine.ComCall(ws, "ResetAllPageBreaks"); } catch { }
 
+                    string effScale = !string.IsNullOrWhiteSpace(sp.ScaleMode) ? sp.ScaleMode.Trim() : scaleMode;
+                    int effZoom = (sp.ZoomPercent >= 10 && sp.ZoomPercent <= 400) ? sp.ZoomPercent : zoomPct;
+                    int fitW = sp.FitWide;
+                    int fitT = sp.FitTall;
                     bool hasVBreaks = sp.VBreaks != null && sp.VBreaks.Count > 0;
                     bool hasHBreaks = sp.HBreaks != null && sp.HBreaks.Count > 0;
 
-                    if (string.Equals(scaleMode, "ManualZoom", StringComparison.OrdinalIgnoreCase) ||
-                        string.Equals(scaleMode, "Actual", StringComparison.OrdinalIgnoreCase) ||
-                        hasVBreaks)
-                    {
-                        int z = string.Equals(scaleMode, "Actual", StringComparison.OrdinalIgnoreCase) ? 100 : zoomPct;
-                        try { OfficeComEngine.ComSet(ps, "Zoom", z); } catch { }
-                        AddManualBreaks(ws, r1, c1, r2, c2, sp.HBreaks, sp.VBreaks, bannerInsertedNew);
-                    }
-                    else if (string.Equals(scaleMode, "FitAll", StringComparison.OrdinalIgnoreCase))
+                    if (string.Equals(effScale, "Fit1Page", StringComparison.OrdinalIgnoreCase) ||
+                        string.Equals(effScale, "FitAll", StringComparison.OrdinalIgnoreCase) ||
+                        (string.Equals(effScale, "FitPages", StringComparison.OrdinalIgnoreCase) && fitW == 1 && fitT == 1))
                     {
                         try { OfficeComEngine.ComSet(ps, "Zoom", false); OfficeComEngine.ComSet(ps, "FitToPagesWide", 1); OfficeComEngine.ComSet(ps, "FitToPagesTall", 1); } catch { }
+                    }
+                    else if (string.Equals(effScale, "FitPages", StringComparison.OrdinalIgnoreCase))
+                    {
+                        try
+                        {
+                            OfficeComEngine.ComSet(ps, "Zoom", false);
+                            OfficeComEngine.ComSet(ps, "FitToPagesWide", fitW > 0 ? (object)fitW : (object)false);
+                            OfficeComEngine.ComSet(ps, "FitToPagesTall", fitT > 0 ? (object)fitT : (hasHBreaks ? (object)99 : (object)false));
+                        }
+                        catch { }
+                        if (fitT == 0 && hasHBreaks) AddManualBreaks(ws, r1, c1, r2, c2, sp.HBreaks, null, bannerInsertedNew);
+                    }
+                    else if (string.Equals(effScale, "Zoom", StringComparison.OrdinalIgnoreCase) ||
+                             string.Equals(effScale, "ManualZoom", StringComparison.OrdinalIgnoreCase) ||
+                             string.Equals(effScale, "Actual", StringComparison.OrdinalIgnoreCase) ||
+                             hasVBreaks)
+                    {
+                        int z = string.Equals(effScale, "Actual", StringComparison.OrdinalIgnoreCase) ? 100 : effZoom;
+                        try { OfficeComEngine.ComSet(ps, "Zoom", z); } catch { }
+                        AddManualBreaks(ws, r1, c1, r2, c2, sp.HBreaks, sp.VBreaks, bannerInsertedNew);
                     }
                     else
                     {

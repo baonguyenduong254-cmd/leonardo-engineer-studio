@@ -1062,9 +1062,55 @@ namespace LeonardoEngineerStudio
                         return 45;
                     }
                     Console.WriteLine("[28] Strict Selective Sheet Exclusion (1-of-3, 0-of-3 block, 2-of-3, omitted sheet skip) PASS!");
+
+                    // 29. Native Excel Fit 1x1 Inheritance & Auto-Break Filter on 17-Col x 33-Row Sheet
+                    string wide1PageXlsx = Path.Combine(tempDir, "wide_17col_1page.xlsx");
+                    BuildWideRoadTableWorkbookWithFit1x1(wide1PageXlsx);
+                    ExcelWorkbookInspectResult wideInsp = ExcelPrintStudioEngine.InspectExcelForPrintCom(wide1PageXlsx);
+                    if (!wideInsp.Success || wideInsp.Sheets.Count != 1)
+                    {
+                        Console.WriteLine("FAIL [29]: Inspect wide 17-col sheet failed: " + wideInsp.Error);
+                        return 46;
+                    }
+                    ExcelSheetInspectData ws17 = wideInsp.Sheets[0];
+                    if (ws17.NativeZoom != 0 || ws17.NativeFitWide != 1 || ws17.NativeFitTall != 1 ||
+                        !string.Equals(ws17.NativeOrientation, "Landscape", StringComparison.OrdinalIgnoreCase) ||
+                        !string.Equals(ws17.NativePaperSize, "A3", StringComparison.OrdinalIgnoreCase) ||
+                        ws17.ExistingHBreaks.Count > 0 || ws17.ExistingVBreaks.Count > 0)
+                    {
+                        Console.WriteLine(string.Format("FAIL [29]: Native PageSetup mismatch (Zoom={0}, FitW={1}, FitT={2}, Orient={3}, Paper={4}, HBrk={5}, VBrk={6})",
+                            ws17.NativeZoom, ws17.NativeFitWide, ws17.NativeFitTall, ws17.NativeOrientation, ws17.NativePaperSize,
+                            ws17.ExistingHBreaks.Count, ws17.ExistingVBreaks.Count));
+                        return 46;
+                    }
+                    ExcelWorkbookPrintPlan fit1Plan = new ExcelWorkbookPrintPlan { FilePath = wide1PageXlsx };
+                    fit1Plan.Sheets.Add(new ExcelSheetPrintPlan
+                    {
+                        SheetIndex = ws17.SheetIndex,
+                        SheetName = ws17.SheetName,
+                        Included = true,
+                        FirstRow = ws17.AutoFirstRow,
+                        FirstCol = ws17.AutoFirstCol,
+                        LastRow = ws17.AutoLastRow,
+                        LastCol = ws17.AutoLastCol,
+                        PaperSize = "A3",
+                        Orientation = "Landscape",
+                        ScaleMode = "Fit1Page",
+                        FitWide = 1,
+                        FitTall = 1
+                    });
+                    string pdf1Page = Path.Combine(tempDir, "wide_fit1x1.pdf");
+                    CadPrintOptions fit1Opt = new CadPrintOptions { OutputPdfPath = pdf1Page, PaperSize = "A3", Orientation = "Landscape", ExcelScaleMode = "FitAll" };
+                    CadPrintResult fit1Res = ExcelPrintStudioEngine.PrintExcelWithPlanCom(wide1PageXlsx, fit1Plan, fit1Opt, pbHdr, true, null);
+                    if (!fit1Res.Success || !File.Exists(pdf1Page) || new FileInfo(pdf1Page).Length < 2048)
+                    {
+                        Console.WriteLine("FAIL [29]: Fit 1x1 PDF export failed: " + fit1Res.Message);
+                        return 46;
+                    }
+                    Console.WriteLine(string.Format("[29] Native Excel Fit 1x1 Inheritance & 17x33 Zero-AutoBreak Export PASS ({0:N0} bytes)!", new FileInfo(pdf1Page).Length));
                 }
 
-                Console.WriteLine("=== ALL 28 SELF-TESTS PASSED ===");
+                Console.WriteLine("=== ALL 29 SELF-TESTS PASSED ===");
                 return 0;
             }
             catch (Exception ex)
@@ -1401,6 +1447,59 @@ namespace LeonardoEngineerStudio
             }
             finally
             {
+                if (sheets != null) try { Marshal.FinalReleaseComObject(sheets); } catch { }
+                if (wb != null) try { Marshal.FinalReleaseComObject(wb); } catch { }
+                if (books != null) try { Marshal.FinalReleaseComObject(books); } catch { }
+                if (app != null) { try { TestComCall(app, "Quit"); } catch { } try { Marshal.FinalReleaseComObject(app); } catch { } }
+            }
+        }
+
+        private static void BuildWideRoadTableWorkbookWithFit1x1(string dstPath)
+        {
+            Type xlType = Type.GetTypeFromProgID("Excel.Application", true);
+            object app = null, books = null, wb = null, sheets = null, ws = null, ps = null;
+            try
+            {
+                app = Activator.CreateInstance(xlType);
+                TestComSet(app, "Visible", false);
+                TestComSet(app, "DisplayAlerts", false);
+                books = TestComGet(app, "Workbooks");
+                wb = TestComCall(books, "Add");
+                sheets = TestComGet(wb, "Worksheets");
+                ws = TestComGet(sheets, "Item", 1);
+                TestComSet(ws, "Name", "RoadVolumes");
+
+                for (int r = 1; r <= 33; r++)
+                {
+                    for (int c = 1; c <= 17; c++)
+                    {
+                        object cell = TestComGet(ws, "Cells", r, c);
+                        TestComSet(cell, "Value2", r == 1 ? ("Header_" + c) : (object)(r * 100 + c));
+                        if (r >= 3 && r <= 32)
+                        {
+                            object bdrs = TestComGet(cell, "Borders");
+                            TestComSet(bdrs, "LineStyle", 1);
+                            Marshal.FinalReleaseComObject(bdrs);
+                        }
+                        Marshal.FinalReleaseComObject(cell);
+                    }
+                }
+
+                ps = TestComGet(ws, "PageSetup");
+                TestComSet(ps, "PaperSize", 8);      // A3
+                TestComSet(ps, "Orientation", 2);    // Landscape
+                TestComSet(ps, "Zoom", false);
+                TestComSet(ps, "FitToPagesWide", 1);
+                TestComSet(ps, "FitToPagesTall", 1);
+
+                if (File.Exists(dstPath)) File.Delete(dstPath);
+                TestComCall(wb, "SaveAs", Path.GetFullPath(dstPath), 51);
+                TestComCall(wb, "Close", false);
+            }
+            finally
+            {
+                if (ps != null) try { Marshal.FinalReleaseComObject(ps); } catch { }
+                if (ws != null) try { Marshal.FinalReleaseComObject(ws); } catch { }
                 if (sheets != null) try { Marshal.FinalReleaseComObject(sheets); } catch { }
                 if (wb != null) try { Marshal.FinalReleaseComObject(wb); } catch { }
                 if (books != null) try { Marshal.FinalReleaseComObject(books); } catch { }

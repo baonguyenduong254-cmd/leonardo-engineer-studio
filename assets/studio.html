@@ -1000,7 +1000,24 @@
         <button type="button" class="pb-subtab" data-pbmode="preview" onclick="switchPbSubMode('preview')">2. Xem trước PDF</button>
         <button type="button" class="pb-subtab" data-pbmode="header" onclick="switchPbSubMode('header')">3. Sửa Header &amp; Lề</button>
       </div>
-      <div class="row" style="margin-left:auto;gap:5px;">
+      <div class="row" style="margin-left:auto;gap:5px;flex-wrap:wrap;">
+        <button type="button" class="btn btn-sm btn-gold" onclick="fitActiveSheetOnePage()" title="Thu vừa tất cả vào đúng 1 trang duy nhất (như Excel 1×1)">&#128196; Vừa 1 Trang (1×1)</button>
+        <button type="button" class="btn btn-sm" onclick="fitActiveSheetOnePageWide()" title="Thu vừa bề ngang bảng vào 1 trang">&#8596; 1 Trang Ngang</button>
+        <select id="selPbSheetPaper" onchange="onSheetPageSetupChanged()" style="width:62px;" title="Khổ giấy riêng Sheet này">
+          <option value="A4">A4</option>
+          <option value="A3">A3</option>
+        </select>
+        <select id="selPbSheetOrient" onchange="onSheetPageSetupChanged()" style="width:80px;" title="Hướng giấy riêng Sheet này">
+          <option value="Landscape">Ngang</option>
+          <option value="Portrait">Dọc</option>
+        </select>
+        <select id="selPbSheetScale" onchange="onSheetPageSetupChanged()" style="width:128px;" title="Kiểu Scale Sheet này">
+          <option value="Fit1Page">Vừa 1 Trang (1×1)</option>
+          <option value="Fit1PageWide">Vừa 1 Trang Ngang</option>
+          <option value="FitPages">Theo số trang (W×H)</option>
+          <option value="Zoom">Tỉ lệ % (Zoom)</option>
+        </select>
+        <input type="number" id="numPbSheetZoom" min="10" max="250" value="100" style="width:58px;" onchange="onSheetZoomInput()" title="Zoom % thực tế / tùy chỉnh" />
         <button type="button" class="btn btn-sm" onclick="snapPrintAreaToAuto()" title="Tự phát hiện bảng có viền">&#127919; Tự bắt bảng</button>
         <button type="button" class="btn btn-sm btn-ghost" onclick="resetSheetBreaks()">&#8634; Reset Breaks</button>
         <span id="pbAreaReadout" class="scope-pill">Chưa tải</span>
@@ -1950,29 +1967,60 @@
     const saved = (res.SavedPlan && res.SavedPlan.Sheets) || [];
     pbState.sheets.forEach(sh => {
       const sv = saved.find(x => x.SheetIndex === sh.SheetIndex || (x.SheetName && x.SheetName === sh.SheetName));
-      pbState.planSheets[sh.SheetIndex] = sv ? {
-        SheetIndex: sh.SheetIndex,
-        SheetName: sh.SheetName,
-        Included: !!sv.Included,
-        FirstRow: sv.FirstRow || sh.PrintFirstRow || 1,
-        FirstCol: sv.FirstCol || sh.PrintFirstCol || 1,
-        LastRow: sv.LastRow || sh.PrintLastRow || 1,
-        LastCol: sv.LastCol || sh.PrintLastCol || 1,
-        HBreaks: (sv.HBreaks || []).slice(),
-        VBreaks: (sv.VBreaks || []).slice(),
-        RepeatTitleRows: sv.RepeatTitleRows || 0
-      } : {
-        SheetIndex: sh.SheetIndex,
-        SheetName: sh.SheetName,
-        Included: !!sh.Included && !sh.IsEmpty,
-        FirstRow: sh.PrintFirstRow || sh.AutoFirstRow || 1,
-        FirstCol: sh.PrintFirstCol || sh.AutoFirstCol || 1,
-        LastRow: sh.PrintLastRow || sh.AutoLastRow || 1,
-        LastCol: sh.PrintLastCol || sh.AutoLastCol || 1,
-        HBreaks: (sh.ExistingHBreaks || []).slice(),
-        VBreaks: (sh.ExistingVBreaks || []).slice(),
-        RepeatTitleRows: 0
-      };
+      if (sv) {
+        pbState.planSheets[sh.SheetIndex] = {
+          SheetIndex: sh.SheetIndex,
+          SheetName: sh.SheetName,
+          Included: !!sv.Included,
+          FirstRow: sv.FirstRow || sh.PrintFirstRow || 1,
+          FirstCol: sv.FirstCol || sh.PrintFirstCol || 1,
+          LastRow: sv.LastRow || sh.PrintLastRow || 1,
+          LastCol: sv.LastCol || sh.PrintLastCol || 1,
+          HBreaks: (sv.HBreaks || []).slice(),
+          VBreaks: (sv.VBreaks || []).slice(),
+          RepeatTitleRows: sv.RepeatTitleRows || 0,
+          PaperSize: sv.PaperSize || '',
+          Orientation: sv.Orientation || '',
+          ScaleMode: sv.ScaleMode || '',
+          FitWide: sv.FitWide || 0,
+          FitTall: sv.FitTall || 0,
+          ZoomPercent: sv.ZoomPercent || 0
+        };
+      } else {
+        // Inherit real Excel workbook's native PageSetup cleanly so Page Break View matches Excel!
+        let initScale = '';
+        let fitW = 0;
+        let fitT = 0;
+        let zPct = 0;
+        if (sh.NativeZoom === 0) {
+          fitW = sh.NativeFitWide || 0;
+          fitT = sh.NativeFitTall || 0;
+          if (fitW === 1 && fitT === 1) initScale = 'Fit1Page';
+          else if (fitW === 1 && fitT === 0) initScale = 'Fit1PageWide';
+          else if (fitW >= 1 || fitT >= 1) initScale = 'FitPages';
+        } else if (sh.NativeZoom > 0 && sh.NativeZoom !== 100) {
+          initScale = 'Zoom';
+          zPct = sh.NativeZoom;
+        }
+        pbState.planSheets[sh.SheetIndex] = {
+          SheetIndex: sh.SheetIndex,
+          SheetName: sh.SheetName,
+          Included: !!sh.Included && !sh.IsEmpty,
+          FirstRow: sh.PrintFirstRow || sh.AutoFirstRow || 1,
+          FirstCol: sh.PrintFirstCol || sh.AutoFirstCol || 1,
+          LastRow: sh.PrintLastRow || sh.AutoLastRow || 1,
+          LastCol: sh.PrintLastCol || sh.AutoLastCol || 1,
+          HBreaks: (sh.ExistingHBreaks || []).slice(),
+          VBreaks: (sh.ExistingVBreaks || []).slice(),
+          RepeatTitleRows: 0,
+          PaperSize: sh.NativePaperSize || '',
+          Orientation: sh.NativeOrientation || '',
+          ScaleMode: initScale,
+          FitWide: fitW,
+          FitTall: fitT,
+          ZoomPercent: zPct
+        };
+      }
     });
 
     const firstNonEmpty = pbState.sheets.find(x => !x.IsEmpty) || pbState.sheets[0];
@@ -2135,72 +2183,215 @@
     if (!p) return;
     const arr = (axis === 'h') ? p.HBreaks : p.VBreaks;
     const pos = arr.indexOf(idx);
-    if (pos >= 0) arr.splice(pos, 1);
-    else arr.push(idx);
+    if (pos >= 0) {
+      arr.splice(pos, 1);
+    } else {
+      arr.push(idx);
+      if (p.ScaleMode === 'Fit1Page' || p.ScaleMode === 'FitPages') {
+        p.ScaleMode = (axis === 'h') ? 'Fit1PageWide' : 'Zoom';
+        if (axis === 'v') { p.FitWide = 0; p.ZoomPercent = p.ZoomPercent || 65; }
+        if (axis === 'h') { p.FitTall = 0; }
+      } else if (axis === 'v' && (!p.ScaleMode || p.ScaleMode === 'Fit1PageWide')) {
+        p.ScaleMode = 'Zoom';
+        p.FitWide = 0;
+        p.ZoomPercent = p.ZoomPercent || 65;
+      }
+    }
     arr.sort((a, b) => a - b);
     persistCurrentPlan();
     renderPbGrid();
   }
 
-  function calcPageBreakEstimates(sh, p) {
+  function fitActiveSheetOnePage() {
+    const p = getActivePbPlan();
+    if (!p) return;
+    p.ScaleMode = 'Fit1Page';
+    p.FitWide = 1;
+    p.FitTall = 1;
+    p.HBreaks = [];
+    p.VBreaks = [];
+    persistCurrentPlan();
+    renderPbGrid();
+  }
+
+  function fitActiveSheetOnePageWide() {
+    const p = getActivePbPlan();
+    if (!p) return;
+    p.ScaleMode = 'Fit1PageWide';
+    p.FitWide = 1;
+    p.FitTall = 0;
+    p.VBreaks = [];
+    persistCurrentPlan();
+    renderPbGrid();
+  }
+
+  function onSheetPageSetupChanged() {
+    const p = getActivePbPlan();
+    if (!p) return;
+    p.PaperSize = document.getElementById('selPbSheetPaper').value;
+    p.Orientation = document.getElementById('selPbSheetOrient').value;
+    p.ScaleMode = document.getElementById('selPbSheetScale').value;
+    if (p.ScaleMode === 'Fit1Page') {
+      p.FitWide = 1; p.FitTall = 1; p.HBreaks = []; p.VBreaks = [];
+    } else if (p.ScaleMode === 'Fit1PageWide') {
+      p.FitWide = 1; p.FitTall = 0; p.VBreaks = [];
+    } else if (p.ScaleMode === 'Zoom') {
+      const zv = parseInt(document.getElementById('numPbSheetZoom').value || '100', 10);
+      p.ZoomPercent = Math.max(10, Math.min(250, zv));
+    }
+    persistCurrentPlan();
+    renderPbGrid();
+  }
+
+  function onSheetZoomInput() {
+    const p = getActivePbPlan();
+    if (!p) return;
+    const zv = Math.max(10, Math.min(250, parseInt(document.getElementById('numPbSheetZoom').value || '100', 10)));
+    p.ScaleMode = 'Zoom';
+    p.ZoomPercent = zv;
+    persistCurrentPlan();
+    renderPbGrid();
+  }
+
+  function resolveSheetEffectiveSetup(sh, p) {
     const po = collectPrintOptions();
-    const paper = (po.PaperSize || 'A3').toUpperCase();
-    const land = (po.Orientation || 'Landscape').toLowerCase() !== 'portrait';
-    let pwMm = (paper === 'A3') ? 420 : 297;
-    let phMm = (paper === 'A3') ? 297 : 210;
+    const paper = (p.PaperSize || sh.NativePaperSize || po.PaperSize || 'A3').toUpperCase();
+    const orient = p.Orientation || sh.NativeOrientation || po.Orientation || 'Landscape';
+    let scaleMode = p.ScaleMode || '';
+    if (!scaleMode) {
+      if (po.ExcelScaleMode === 'FitAll') scaleMode = 'Fit1Page';
+      else if (po.ExcelScaleMode === 'ManualZoom') scaleMode = 'Zoom';
+      else if (po.ExcelScaleMode === 'Actual') scaleMode = 'Zoom';
+      else scaleMode = 'Fit1PageWide';
+    }
+    const zoomPct = (p.ZoomPercent >= 10 && p.ZoomPercent <= 400)
+      ? p.ZoomPercent
+      : (po.ExcelScaleMode === 'Actual' ? 100 : (po.ExcelZoomPercent || 100));
+    const fitW = p.FitWide || (scaleMode === 'Fit1Page' || scaleMode === 'Fit1PageWide' ? 1 : 0);
+    const fitT = p.FitTall || (scaleMode === 'Fit1Page' ? 1 : 0);
+    return { po, paper, orient, scaleMode, fitW, fitT, zoomPct };
+  }
+
+  function syncSheetSetupBar(sh, p, est) {
+    const cfg = resolveSheetEffectiveSetup(sh, p);
+    const elP = document.getElementById('selPbSheetPaper');
+    const elO = document.getElementById('selPbSheetOrient');
+    const elS = document.getElementById('selPbSheetScale');
+    const elZ = document.getElementById('numPbSheetZoom');
+    if (elP) elP.value = (cfg.paper === 'A3' || cfg.paper === 'A4') ? cfg.paper : 'A4';
+    if (elO) elO.value = (/portrait/i.test(cfg.orient)) ? 'Portrait' : 'Landscape';
+    if (elS) {
+      elS.value = (cfg.scaleMode === 'Fit1Page' || cfg.scaleMode === 'Fit1PageWide' || cfg.scaleMode === 'FitPages' || cfg.scaleMode === 'Zoom')
+        ? cfg.scaleMode : 'Fit1PageWide';
+    }
+    if (elZ && document.activeElement !== elZ && est) {
+      elZ.value = String(est.effScalePct || cfg.zoomPct || 100);
+    }
+  }
+
+  function calcPageBreakEstimates(sh, p) {
+    const cfg = resolveSheetEffectiveSetup(sh, p);
+    const po = cfg.po;
+    const land = !/portrait/i.test(cfg.orient);
+    let pwMm = (cfg.paper === 'A3') ? 420 : 297;
+    let phMm = (cfg.paper === 'A3') ? 297 : 210;
     if (!land) { const t = pwMm; pwMm = phMm; phMm = t; }
-    const availW = Math.max(80, (pwMm - (po.MarginLeftMm || 10) - (po.MarginRightMm || 10)) * 2.8346);
-    const availH = Math.max(80, (phMm - (po.MarginTopMm || 12) - (po.MarginBottomMm || 12)) * 2.8346);
+
+    const mLeft = (sh.NativeMarginLeftMm > 0 ? sh.NativeMarginLeftMm : (po.MarginLeftMm !== undefined ? po.MarginLeftMm : 10));
+    const mRight = (sh.NativeMarginRightMm > 0 ? sh.NativeMarginRightMm : (po.MarginRightMm !== undefined ? po.MarginRightMm : 10));
+    const mTop = (sh.NativeMarginTopMm > 0 ? sh.NativeMarginTopMm : (po.MarginTopMm !== undefined ? po.MarginTopMm : 12));
+    const mBot = (sh.NativeMarginBottomMm > 0 ? sh.NativeMarginBottomMm : (po.MarginBottomMm !== undefined ? po.MarginBottomMm : 12));
+    const availW = Math.max(80, (pwMm - mLeft - mRight) * 2.8346);
+    const availH = Math.max(80, (phMm - mTop - mBot) * 2.8346);
 
     const uR0 = sh.UsedFirstRow || 1;
     const uC0 = sh.UsedFirstCol || 1;
     const rHeights = sh.RowHeightsPt || [];
     const cWidths = sh.ColWidthsPt || [];
+    const colW = (c) => { const v = cWidths[c - uC0]; return (v !== undefined && v !== null) ? v : 48; };
+    const rowH = (r) => { const v = rHeights[r - uR0]; return (v !== undefined && v !== null) ? v : 15; };
 
     let totalAreaW = 0;
-    for (let c = p.FirstCol; c <= p.LastCol; c++) {
-      totalAreaW += (cWidths[c - uC0] || 48);
-    }
-    let scale = 1.0;
-    if (po.ExcelScaleMode === 'Fit1PageWide' && totalAreaW > 0) {
-      scale = Math.min(1.0, availW / totalAreaW);
-    } else if (po.ExcelScaleMode === 'FitAll' && totalAreaW > 0) {
-      let totalAreaH = 0;
-      for (let r = p.FirstRow; r <= p.LastRow; r++) totalAreaH += (rHeights[r - uR0] || 15);
-      scale = Math.min(1.0, availW / totalAreaW, totalAreaH > 0 ? availH / totalAreaH : 1.0);
-    } else if (po.ExcelScaleMode === 'ManualZoom') {
-      scale = Math.max(0.2, Math.min(2.0, (po.ExcelZoomPercent || 100) / 100.0));
-    }
+    for (let c = p.FirstCol; c <= p.LastCol; c++) totalAreaW += colW(c);
+    let totalAreaH = 22; // allow room for banner row if enabled
+    for (let r = p.FirstRow; r <= p.LastRow; r++) totalAreaH += rowH(r);
 
-    const autoV = new Set();
-    const autoH = new Set();
+    let scale = 1.0;
     const manV = new Set(p.VBreaks || []);
     const manH = new Set(p.HBreaks || []);
+    const autoV = new Set();
+    const autoH = new Set();
 
-    let accW = 0;
-    for (let c = p.FirstCol; c <= p.LastCol; c++) {
-      const cw = (cWidths[c - uC0] || 48) * scale;
-      if (c > p.FirstCol && (manV.has(c) || (po.ExcelScaleMode !== 'Fit1PageWide' && po.ExcelScaleMode !== 'FitAll' && accW + cw > availW))) {
-        if (!manV.has(c)) autoV.add(c);
-        accW = 0;
+    const isFit1x1 = (cfg.scaleMode === 'Fit1Page' || (cfg.scaleMode === 'FitPages' && cfg.fitW === 1 && cfg.fitT === 1));
+    if (isFit1x1) {
+      scale = Math.min(1.0, totalAreaW > 0 ? (availW / totalAreaW) : 1.0, totalAreaH > 0 ? (availH / totalAreaH) : 1.0);
+    } else if (cfg.scaleMode === 'FitPages') {
+      const sW = (cfg.fitW > 0 && totalAreaW > 0) ? ((availW * cfg.fitW) / totalAreaW) : 1.0;
+      const sH = (cfg.fitT > 0 && totalAreaH > 0) ? ((availH * cfg.fitT) / totalAreaH) : 1.0;
+      scale = Math.min(1.0, sW, sH);
+      if (cfg.fitW !== 1) {
+        let accW = 0;
+        for (let c = p.FirstCol; c <= p.LastCol; c++) {
+          const cw = colW(c) * scale;
+          if (c > p.FirstCol && (manV.has(c) || accW + cw > availW + 1.0)) {
+            if (!manV.has(c)) autoV.add(c);
+            accW = 0;
+          }
+          accW += cw;
+        }
       }
-      accW += cw;
-    }
-
-    let accH = 26 * scale;
-    for (let r = p.FirstRow; r <= p.LastRow; r++) {
-      const rh = (rHeights[r - uR0] || 15) * scale;
-      if (r > p.FirstRow && (manH.has(r) || (po.ExcelScaleMode !== 'FitAll' && accH + rh > availH))) {
-        if (!manH.has(r)) autoH.add(r);
-        accH = 0;
+      if (cfg.fitT !== 1) {
+        let accH = 22 * scale;
+        for (let r = p.FirstRow; r <= p.LastRow; r++) {
+          const rh = rowH(r) * scale;
+          if (r > p.FirstRow && (manH.has(r) || accH + rh > availH + 1.0)) {
+            if (!manH.has(r)) autoH.add(r);
+            accH = 0;
+          }
+          accH += rh;
+        }
       }
-      accH += rh;
+    } else if (cfg.scaleMode === 'Fit1PageWide' && manV.size === 0) {
+      scale = totalAreaW > 0 ? Math.min(1.0, availW / totalAreaW) : 1.0;
+      let accH = 22 * scale;
+      for (let r = p.FirstRow; r <= p.LastRow; r++) {
+        const rh = rowH(r) * scale;
+        if (r > p.FirstRow && (manH.has(r) || accH + rh > availH + 1.0)) {
+          if (!manH.has(r)) autoH.add(r);
+          accH = 0;
+        }
+        accH += rh;
+      }
+    } else {
+      scale = Math.max(0.1, Math.min(2.5, (cfg.zoomPct || 100) / 100.0));
+      let accW = 0;
+      for (let c = p.FirstCol; c <= p.LastCol; c++) {
+        const cw = colW(c) * scale;
+        if (c > p.FirstCol && (manV.has(c) || accW + cw > availW + 1.0)) {
+          if (!manV.has(c)) autoV.add(c);
+          accW = 0;
+        }
+        accW += cw;
+      }
+      let accH = 22 * scale;
+      for (let r = p.FirstRow; r <= p.LastRow; r++) {
+        const rh = rowH(r) * scale;
+        if (r > p.FirstRow && (manH.has(r) || accH + rh > availH + 1.0)) {
+          if (!manH.has(r)) autoH.add(r);
+          accH = 0;
+        }
+        accH += rh;
+      }
     }
 
     const rowStarts = [p.FirstRow];
-    for (let r = p.FirstRow + 1; r <= p.LastRow; r++) if (manH.has(r) || autoH.has(r)) rowStarts.push(r);
+    if (!isFit1x1) {
+      for (let r = p.FirstRow + 1; r <= p.LastRow; r++) if (manH.has(r) || autoH.has(r)) rowStarts.push(r);
+    }
     const colStarts = [p.FirstCol];
-    for (let c = p.FirstCol + 1; c <= p.LastCol; c++) if (manV.has(c) || autoV.has(c)) colStarts.push(c);
+    if (!isFit1x1) {
+      for (let c = p.FirstCol + 1; c <= p.LastCol; c++) if (manV.has(c) || autoV.has(c)) colStarts.push(c);
+    }
 
     const pageRects = [];
     let pgNum = 1;
@@ -2213,7 +2404,13 @@
         pageRects.push({ page: pgNum++, r1, c1, r2, c2 });
       }
     }
-    return { autoH, autoV, manH, manV, pageRects, pageCount: Math.max(1, pgNum - 1) };
+    return {
+      autoH, autoV, manH, manV, rowStarts, colStarts, pageRects,
+      pageCount: Math.max(1, pgNum - 1),
+      availW, availH,
+      effScalePct: Math.max(10, Math.min(250, Math.round(scale * 100))),
+      colW, rowH
+    };
   }
 
   function renderPbGrid() {
@@ -2238,6 +2435,7 @@
     const cols = sh.DisplayCols;
     const est = calcPageBreakEstimates(sh, p);
     pbState.lastEst = est;
+    syncSheetSetupBar(sh, p, est);
 
     const a1Str = colNumToLetters(p.FirstCol) + p.FirstRow + ':' + colNumToLetters(p.LastCol) + p.LastRow;
     readout.textContent = p.Included ? `Print Area: ${a1Str} · ~${est.pageCount} trang` : `${a1Str} · ĐÃ BỎ QUA`;
@@ -2516,7 +2714,7 @@
         draftRect.style.width = w + 'px';
         draftRect.style.height = '3px';
         draftRect.style.display = 'block';
-        showDragTip(e.clientX, e.clientY, inside ? `Ngắt dòng tại Row ${br}` : 'Thả ra ngoài để Xóa Break');
+        showDragTip(e.clientX, e.clientY, inside ? `Ngắt dòng tại Row ${br}` : 'Thả ra ngoài để Gộp thành 1 trang (Fit)');
       } else if (dragState.kind === 'vbrk') {
         const bc = pos.boundaryCol;
         dragState.targetIdx = bc;
@@ -2529,7 +2727,7 @@
         draftRect.style.width = '3px';
         draftRect.style.height = h + 'px';
         draftRect.style.display = 'block';
-        showDragTip(e.clientX, e.clientY, inside ? `Ngắt cột tại Col ${colNumToLetters(bc)}` : 'Thả ra ngoài để Xóa Break');
+        showDragTip(e.clientX, e.clientY, inside ? `Ngắt cột tại Col ${colNumToLetters(bc)}` : 'Thả ra ngoài để Gộp thành 1 trang ngang (Fit)');
       }
     });
 
@@ -2542,8 +2740,10 @@
       hideDragTip();
       if (cancel) return;
 
+      const sh = getActivePbSheet();
       const p = getActivePbPlan();
-      if (!p) return;
+      const est = pbState.lastEst;
+      if (!p || !sh) return;
 
       if (ds.kind === 'cells') {
         const r1 = Math.min(ds.startR, ds.curR), r2 = Math.max(ds.startR, ds.curR);
@@ -2560,17 +2760,62 @@
         renderPbGrid();
       } else if (ds.kind === 'hbrk') {
         p.HBreaks = (p.HBreaks || []).filter(x => x !== ds.origIdx);
-        if (ds.targetIdx > p.FirstRow && ds.targetIdx <= p.LastRow && !p.HBreaks.includes(ds.targetIdx)) {
-          p.HBreaks.push(ds.targetIdx);
-          p.HBreaks.sort((a, b) => a - b);
+        if (ds.targetIdx > p.FirstRow && ds.targetIdx <= p.LastRow) {
+          if (!p.HBreaks.includes(ds.targetIdx)) {
+            p.HBreaks.push(ds.targetIdx);
+            p.HBreaks.sort((a, b) => a - b);
+          }
+          // Like Excel Page Break Preview: pulling a break down shrinks Zoom so the zone actually fits without extra auto breaks!
+          if (est) {
+            let prevStart = p.FirstRow;
+            for (let i = 0; i < p.HBreaks.length; i++) if (p.HBreaks[i] < ds.targetIdx) prevStart = p.HBreaks[i];
+            let spanH = 22;
+            for (let r = prevStart; r < ds.targetIdx; r++) spanH += est.rowH(r);
+            if (spanH > 0) {
+              const neededPct = Math.max(15, Math.min(100, Math.floor((est.availH / spanH) * 98)));
+              if (neededPct < (est.effScalePct || 100)) {
+                p.ScaleMode = 'Zoom';
+                p.ZoomPercent = neededPct;
+              }
+            }
+          }
+        } else {
+          // Dragged H break outside Print Area => Excel behavior: merge vertically to 1 page tall!
+          const curRowPages = est && est.rowStarts ? est.rowStarts.length : 2;
+          if (curRowPages <= 2) {
+            p.FitTall = 1;
+            p.HBreaks = [];
+            p.ScaleMode = (p.FitWide === 1 || !est || est.colStarts.length <= 1) ? 'Fit1Page' : 'FitPages';
+          }
         }
         persistCurrentPlan();
         renderPbGrid();
       } else if (ds.kind === 'vbrk') {
         p.VBreaks = (p.VBreaks || []).filter(x => x !== ds.origIdx);
-        if (ds.targetIdx > p.FirstCol && ds.targetIdx <= p.LastCol && !p.VBreaks.includes(ds.targetIdx)) {
-          p.VBreaks.push(ds.targetIdx);
-          p.VBreaks.sort((a, b) => a - b);
+        if (ds.targetIdx > p.FirstCol && ds.targetIdx <= p.LastCol) {
+          if (!p.VBreaks.includes(ds.targetIdx)) {
+            p.VBreaks.push(ds.targetIdx);
+            p.VBreaks.sort((a, b) => a - b);
+          }
+          if (est) {
+            let prevStart = p.FirstCol;
+            for (let i = 0; i < p.VBreaks.length; i++) if (p.VBreaks[i] < ds.targetIdx) prevStart = p.VBreaks[i];
+            let spanW = 0;
+            for (let c = prevStart; c < ds.targetIdx; c++) spanW += est.colW(c);
+            if (spanW > 0) {
+              const neededPct = Math.max(15, Math.min(100, Math.floor((est.availW / spanW) * 98)));
+              p.ScaleMode = 'Zoom';
+              p.ZoomPercent = neededPct;
+            }
+          }
+        } else {
+          // Dragged V break outside Print Area => Excel behavior: fit all columns onto 1 page wide!
+          const curColPages = est && est.colStarts ? est.colStarts.length : 2;
+          if (curColPages <= 2) {
+            p.FitWide = 1;
+            p.VBreaks = [];
+            p.ScaleMode = (p.FitTall === 1 || !est || est.rowStarts.length <= 1) ? 'Fit1Page' : 'Fit1PageWide';
+          }
         }
         persistCurrentPlan();
         renderPbGrid();
