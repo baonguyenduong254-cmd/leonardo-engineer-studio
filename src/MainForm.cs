@@ -36,8 +36,6 @@ namespace LeonardoEngineerStudio
 
         private SplitContainer _split;
         private Panel _leftHost;
-        private Panel _dropBar;
-        private Label _dropLabel;
         private WebView2 _studioView;
 
         private Panel _rightHost;
@@ -181,43 +179,17 @@ namespace LeonardoEngineerStudio
             _split.BackColor = HgBorder;
             Controls.Add(_split);
 
-            // LEFT PANEL: Drop bar + Studio UI WebView2
+            // LEFT PANEL: Studio UI WebView2
             _leftHost = new Panel();
             _leftHost.Dock = DockStyle.Fill;
             _leftHost.BackColor = HgBg;
+            _leftHost.AllowDrop = true;
             _split.Panel1.Controls.Add(_leftHost);
 
             _studioView = new WebView2();
             _studioView.Dock = DockStyle.Fill;
             _studioView.DefaultBackgroundColor = HgBg;
             _leftHost.Controls.Add(_studioView);
-
-            _dropBar = new Panel();
-            _dropBar.Dock = DockStyle.Top;
-            _dropBar.Height = 32;
-            _dropBar.BackColor = HgSurface;
-            _dropBar.AllowDrop = true;
-            _dropBar.Paint += delegate(object s, PaintEventArgs pe)
-            {
-                using (Brush goldBrush = new SolidBrush(HgGold))
-                {
-                    pe.Graphics.FillRectangle(goldBrush, 0, 0, 3, _dropBar.Height);
-                }
-                using (Pen borderPen = new Pen(HgBorder, 1))
-                {
-                    pe.Graphics.DrawLine(borderPen, 0, _dropBar.Height - 1, _dropBar.Width, _dropBar.Height - 1);
-                }
-            };
-            _leftHost.Controls.Add(_dropBar);
-
-            _dropLabel = new Label();
-            _dropLabel.Dock = DockStyle.Fill;
-            _dropLabel.Text = "   Kéo thả .DWG / .DXF / .XLSX / .DOCX hoặc thư mục vào đây · Tự động 1-Click";
-            _dropLabel.ForeColor = HgGold;
-            _dropLabel.Font = new Font("Segoe UI", 8.5f, FontStyle.Bold);
-            _dropLabel.TextAlign = ContentAlignment.MiddleLeft;
-            _dropLabel.AllowDrop = true;
-            _dropBar.Controls.Add(_dropLabel);
 
             // RIGHT PANEL: AI Toolbar + Dual Persistent WebView2 (ChatGPT + Claude)
             _rightHost = new Panel();
@@ -326,10 +298,8 @@ namespace LeonardoEngineerStudio
 
             DragEnter += HandleDragEnter;
             DragDrop += HandleDragDrop;
-            _dropBar.DragEnter += HandleDragEnter;
-            _dropBar.DragDrop += HandleDragDrop;
-            _dropLabel.DragEnter += HandleDragEnter;
-            _dropLabel.DragDrop += HandleDragDrop;
+            _leftHost.DragEnter += HandleDragEnter;
+            _leftHost.DragDrop += HandleDragDrop;
 
             _btnChatGpt.Click += delegate { SwitchProvider("chatgpt"); };
             _btnClaude.Click += delegate { SwitchProvider("claude"); };
